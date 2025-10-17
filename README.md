@@ -98,33 +98,284 @@ http://localhost:5000
 
 Login with the admin credentials you just created.
 
-## CLI Commands
+## Commands Reference
 
-The application includes several CLI commands for administration:
+Complete guide to all commands for managing the Expense Tracker application.
 
-### Create Admin User
+### Application Management
+
+#### Start the Application
+```bash
+# Development server (with auto-reload)
+python app.py
+
+# Production server with Gunicorn
+gunicorn -w 4 -b 0.0.0.0:5000 app:app
+```
+
+#### Stop the Application
+```bash
+# Press Ctrl+C in the terminal where the app is running
+```
+
+### Flask CLI Commands
+
+All Flask CLI commands should be run from the project directory.
+
+#### 1. Create Admin User
 ```bash
 flask create-admin
 ```
-Interactive command to create the first admin user. Use this after initial installation.
+**Purpose:** Create the first admin user for the application.
 
-### Reset User Password
+**Interactive prompts:**
+- Email address
+- Password (min 6 characters, hidden input with confirmation)
+- Display name
+
+**Example:**
 ```bash
-flask reset-password --email user@example.com --password newpassword123
+$ flask create-admin
+Email: admin@example.com
+Password: ******
+Repeat for confirmation: ******
+Display name: System Administrator
+✓ Admin user created successfully: admin@example.com
 ```
-Reset a user's password (useful for account recovery).
 
-### List All Users
+**Use when:**
+- First time setup
+- Creating additional admin users
+- Need a new administrator account
+
+#### 2. Reset User Password
+```bash
+flask reset-password
+```
+**Purpose:** Reset any user's password (admin or regular user).
+
+**Interactive prompts:**
+- Email address
+- New password (hidden input with confirmation)
+
+**Example:**
+```bash
+$ flask reset-password
+Email: user@example.com
+Password: ******
+Repeat for confirmation: ******
+✓ Password reset successfully for: user@example.com
+```
+
+**Use when:**
+- User forgot their password
+- Account recovery needed
+- Security issue requires password change
+
+**Additional benefits:**
+- Automatically unlocks the account
+- Resets failed login attempt counter
+
+#### 3. List All Users
 ```bash
 flask list-users
 ```
-Display all users in the system (for debugging).
+**Purpose:** Display all users in the system with their details.
 
-### Reactivate Locked Account
-```bash
-flask activate-user --email user@example.com
+**Output format:**
 ```
-Manually unlock a user account that's been locked due to failed login attempts.
+Users:
+--------------------------------------------------------------------------------
+ID    Email                          Name                 Role       Active
+--------------------------------------------------------------------------------
+1     admin@test.com                Test Admin           admin      ✓
+2     user@example.com              John Doe             user       ✓
+3     inactive@example.com          Jane Smith           user       ✗
+
+Total users: 3
+```
+
+**Use when:**
+- Need to see all registered users
+- Debugging user issues
+- Checking user status
+- Verifying user roles
+
+#### 4. Activate User Account
+```bash
+flask activate-user
+```
+**Purpose:** Unlock and activate a user account.
+
+**Interactive prompts:**
+- Email address
+
+**Example:**
+```bash
+$ flask activate-user
+Email: locked@example.com
+✓ User activated successfully: locked@example.com
+```
+
+**Use when:**
+- Account locked after failed login attempts
+- Need to reactivate a disabled account
+- Emergency access required
+
+**What it does:**
+- Sets account to active
+- Clears failed login attempt counter
+- Removes account lockout
+
+### Database Management
+
+#### Run Database Migration
+```bash
+python migrate_db.py
+```
+**Purpose:** Migrate database schema (when upgrading from v1.0 to v2.0).
+
+**What it does:**
+- Creates backup of existing database
+- Exports all current data
+- Recreates tables with new schema
+- Imports all data back
+
+**Use when:**
+- Upgrading to a new version
+- Schema changes needed
+
+#### Associate Data with Admin
+```bash
+python associate_data.py
+```
+**Purpose:** Associate orphaned data with admin user.
+
+**Use when:**
+- After database migration
+- Data has NULL user_id values
+- Need to assign data ownership
+
+### Testing Commands
+
+#### Run All Tests
+```bash
+# Authentication tests
+python test_auth.py
+
+# Admin panel tests (12 tests)
+echo "" | python test_phase3_admin_panel.py
+
+# Data isolation tests (13 tests)
+echo "" | python test_phase5_data_isolation.py
+
+# Profile features tests (10 tests)
+echo "" | python test_phase6_profile.py
+```
+
+#### Run Specific Test Suite
+```bash
+# Just admin panel
+echo "" | python test_phase3_admin_panel.py
+
+# Just data isolation
+echo "" | python test_phase5_data_isolation.py
+```
+
+### Development Commands
+
+#### Install Dependencies
+```bash
+pip install -r requirements.txt
+```
+
+#### Create Virtual Environment
+```bash
+# Create virtual environment
+python -m venv venv
+
+# Activate on Windows
+venv\Scripts\activate
+
+# Activate on macOS/Linux
+source venv/bin/activate
+```
+
+#### Database Operations
+```bash
+# Delete database (WARNING: data loss!)
+# Windows
+del expenses.db
+
+# macOS/Linux
+rm expenses.db
+
+# Backup database
+# Windows
+copy expenses.db expenses_backup.db
+
+# macOS/Linux
+cp expenses.db expenses_backup.db
+```
+
+### Quick Reference Table
+
+| Command | Purpose | When to Use |
+|---------|---------|-------------|
+| `python app.py` | Start application | Run the app |
+| `flask create-admin` | Create admin user | Initial setup |
+| `flask reset-password` | Reset password | Account recovery |
+| `flask list-users` | List all users | View user list |
+| `flask activate-user` | Unlock account | Locked account |
+| `python migrate_db.py` | Migrate database | Version upgrade |
+| `python associate_data.py` | Fix data ownership | After migration |
+| `python test_*.py` | Run tests | Verify functionality |
+
+### Common Workflows
+
+#### First Time Setup
+```bash
+# 1. Start the application
+python app.py
+
+# 2. In a new terminal, create admin user
+flask create-admin
+
+# 3. Access at http://localhost:5000
+```
+
+#### Password Recovery
+```bash
+# Reset user password
+flask reset-password
+
+# Or if account is locked
+flask activate-user
+```
+
+#### User Management
+```bash
+# View all users
+flask list-users
+
+# Create new admin
+flask create-admin
+
+# Reset specific user's password
+flask reset-password
+```
+
+#### Debugging
+```bash
+# Check all users and their status
+flask list-users
+
+# Unlock a locked account
+flask activate-user
+
+# Reset password for testing
+flask reset-password
+```
 
 ## API Endpoints
 
