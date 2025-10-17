@@ -55,6 +55,13 @@ def login_page():
     return render_template('login.html')
 
 
+@app.route('/profile')
+@login_required
+def profile_page():
+    """Render the profile page"""
+    return render_template('profile.html')
+
+
 @app.route('/')
 def index():
     """Render the main page - requires authentication"""
@@ -622,6 +629,152 @@ def get_upcoming_recurring():
 
         return jsonify([r.to_dict() for r in upcoming])
     except Exception as e:
+        return jsonify({'error': str(e)}), 400
+
+# User Profile API Endpoints
+
+@app.route('/api/user/profile', methods=['PUT'])
+@login_required
+def update_profile():
+    """Update current user's profile"""
+    data = request.get_json()
+
+    try:
+        if 'display_name' in data:
+            current_user.display_name = data['display_name']
+            current_user.updated_at = datetime.utcnow()
+            db.session.commit()
+
+        return jsonify(current_user.to_dict()), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+
+@app.route('/api/user/password', methods=['PUT'])
+@login_required
+def change_password():
+    """Change current user's password"""
+    data = request.get_json()
+
+    try:
+        current_password = data.get('current_password')
+        new_password = data.get('new_password')
+
+        if not current_password or not new_password:
+            return jsonify({'error': 'Both current and new password are required'}), 400
+
+        # Verify current password
+        if not current_user.check_password(current_password):
+            return jsonify({'error': 'Current password is incorrect'}), 400
+
+        # Update password
+        current_user.set_password(new_password)
+        current_user.updated_at = datetime.utcnow()
+        db.session.commit()
+
+        return jsonify({'message': 'Password changed successfully'}), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+
+@app.route('/api/user/export', methods=['GET'])
+@login_required
+def export_user_data():
+    """Export all user data as a ZIP file with CSV files"""
+    import zipfile
+    import tempfile
+
+    try:
+        # Create a temporary file for the ZIP
+        temp_zip = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
+        zip_path = temp_zip.name
+        temp_zip.close()
+
+        with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
+            # Export expenses
+            expenses = Expense.query.filter_by(user_id=current_user.id).order_by(Expense.date.desc()).all()
+            if expenses:
+                expenses_csv = io.StringIO()
+                writer = csv.writer(expenses_csv)
+                writer.writerow(['ID', 'Description', 'Amount', 'Category', 'Date', 'Created At'])
+                for expense in expenses:
+                    writer.writerow([
+                        expense.id,
+                        expense.description,
+                        expense.amount,
+                        expense.category,
+                        expense.date.strftime('%Y-%m-%d'),
+                        expense.created_at.strftime('%Y-%m-%d %H:%M:%S')
+                    ])
+                zipf.writestr('expenses.csv', expenses_csv.getvalue())
+
+            # Export budgets
+            budgets = Budget.query.filter_by(user_id=current_user.id).order_by(Budget.year.desc(), Budget.month.desc()).all()
+            if budgets:
+                budgets_csv = io.StringIO()
+                writer = csv.writer(budgets_csv)
+                writer.writerow(['ID', 'Category', 'Amount', 'Month', 'Year', 'Created At', 'Updated At'])
+                for budget in budgets:
+                    writer.writerow([
+                        budget.id,
+                        budget.category,
+                        budget.amount,
+                        budget.month,
+                        budget.year,
+                        budget.created_at.strftime('%Y-%m-%d %H:%M:%S'),
+                        budget.updated_at.strftime('%Y-%m-%d %H:%M:%S') if budget.updated_at else ''
+                    ])
+                zipf.writestr('budgets.csv', budgets_csv.getvalue())
+
+            # Export recurring expenses
+            recurring = RecurringExpense.query.filter_by(user_id=current_user.id).all()
+            if recurring:
+                recurring_csv = io.StringIO()
+                writer = csv.writer(recurring_csv)
+                writer.writerow(['ID', 'Description', 'Amount', 'Category', 'Frequency', 'Start Date', 'Next Due Date', 'End Date', 'Is Active', 'Created At', 'Updated At'])
+                for rec in recurring:
+                    writer.writerow([
+                        rec.id,
+                        rec.description,
+                        rec.amount,
+                        rec.category,
+                        rec.frequency,
+                        rec.start_date.strftime('%Y-%m-%d'),
+                        rec.next_due_date.strftime('%Y-%m-%d'),
+                        rec.end_date.strftime('%Y-%m-%d') if rec.end_date else '',
+                        rec.is_active,
+                        rec.created_at.strftime('%Y-%m-%d %H:%M:%S'),
+                        rec.updated_at.strftime('%Y-%m-%d %H:%M:%S') if rec.updated_at else ''
+                    ])
+                zipf.writestr('recurring_expenses.csv', recurring_csv.getvalue())
+
+        # Send the file
+        response = send_file(
+            zip_path,
+            mimetype='application/zip',
+            as_attachment=True,
+            download_name=f'expense_tracker_data_{datetime.now().strftime("%Y%m%d_%H%M%S")}.zip'
+        )
+
+        # Schedule cleanup of temp file
+        @response.call_on_close
+        def cleanup():
+            try:
+                os.unlink(zip_path)
+            except Exception:
+                pass
+
+        return response
+
+    except Exception as e:
+        # Clean up on error
+        try:
+            if 'zip_path' in locals():
+                os.unlink(zip_path)
+        except Exception:
+            pass
         return jsonify({'error': str(e)}), 400
 
 if __name__ == '__main__':
