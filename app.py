@@ -37,6 +37,10 @@ def unauthorized():
 from auth import auth_bp
 app.register_blueprint(auth_bp)
 
+# Register admin blueprint
+from admin_bp import admin_bp
+app.register_blueprint(admin_bp)
+
 # Register CLI commands
 from cli import register_commands
 register_commands(app)

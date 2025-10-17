@@ -1504,3 +1504,356 @@ window.deleteRecurring = deleteRecurring;
 
 // Make switchTab global so it can be called from HTML onclick
 window.switchTab = switchTab;
+
+// Admin Panel Functions
+
+// Check if user is admin and show admin tab
+function checkAdminAccess() {
+    if (currentUser && currentUser.role === 'admin') {
+        const adminTab = document.getElementById('adminTab');
+        if (adminTab) {
+            adminTab.style.display = 'flex';
+        }
+    }
+}
+
+// Load admin statistics
+async function loadAdminStats() {
+    try {
+        const response = await fetch('/api/admin/stats');
+        if (!response.ok) throw new Error('Failed to load admin stats');
+
+        const stats = await response.json();
+        displayAdminStats(stats);
+    } catch (error) {
+        console.error('Error loading admin stats:', error);
+        document.getElementById('adminStats').innerHTML =
+            '<div class="empty-state"><p>Failed to load statistics</p></div>';
+    }
+}
+
+// Display admin statistics
+function displayAdminStats(stats) {
+    const container = document.getElementById('adminStats');
+
+    container.innerHTML = `
+        <div class="stat-card">
+            <h3>Total Users</h3>
+            <div class="stat-value">${stats.total_users}</div>
+        </div>
+        <div class="stat-card">
+            <h3>Active Users</h3>
+            <div class="stat-value">${stats.active_users}</div>
+        </div>
+        <div class="stat-card">
+            <h3>Admin Users</h3>
+            <div class="stat-value">${stats.admin_users}</div>
+        </div>
+        <div class="stat-card">
+            <h3>Locked Accounts</h3>
+            <div class="stat-value">${stats.locked_users}</div>
+        </div>
+    `;
+}
+
+// Load users list
+async function loadUsers() {
+    const search = document.getElementById('adminSearchInput').value;
+    const role = document.getElementById('roleFilter').value;
+    const status = document.getElementById('statusFilter').value;
+
+    try {
+        const params = new URLSearchParams();
+        if (search) params.append('search', search);
+        if (role && role !== 'all') params.append('role', role);
+        if (status && status !== 'all') params.append('status', status);
+
+        const url = `/api/admin/users${params.toString() ? '?' + params.toString() : ''}`;
+        const response = await fetch(url);
+
+        if (!response.ok) throw new Error('Failed to load users');
+
+        const users = await response.json();
+        displayUsers(users);
+    } catch (error) {
+        console.error('Error loading users:', error);
+        document.getElementById('usersTable').innerHTML =
+            '<div class="empty-state"><p>Failed to load users</p></div>';
+    }
+}
+
+// Display users table
+function displayUsers(users) {
+    const container = document.getElementById('usersTable');
+
+    if (users.length === 0) {
+        container.innerHTML = '<div class="empty-state"><p>No users found</p></div>';
+        return;
+    }
+
+    const table = `
+        <table>
+            <thead>
+                <tr>
+                    <th>Email</th>
+                    <th>Display Name</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${users.map(user => `
+                    <tr>
+                        <td>${user.email}</td>
+                        <td>${user.display_name || '-'}</td>
+                        <td><span class="user-role ${user.role}">${user.role}</span></td>
+                        <td><span class="user-status ${user.is_active ? 'active' : 'inactive'}">${user.is_active ? 'Active' : 'Inactive'}</span></td>
+                        <td>${formatDate(user.created_at)}</td>
+                        <td class="user-actions">
+                            <button class="btn btn-edit btn-icon" onclick="editUser(${user.id})">Edit</button>
+                            <button class="btn btn-secondary btn-icon" onclick="resetPassword(${user.id})">Reset Pwd</button>
+                            ${user.id !== currentUser.id ? `<button class="btn btn-danger btn-icon" onclick="deleteUser(${user.id})">Delete</button>` : ''}
+                        </td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    `;
+
+    container.innerHTML = table;
+}
+
+// Show create user modal
+function showCreateUserModal() {
+    document.getElementById('modalTitle').textContent = 'Create New User';
+    document.getElementById('editUserId').value = '';
+    document.getElementById('userEmail').value = '';
+    document.getElementById('userPassword').value = '';
+    document.getElementById('userPassword').required = true;
+    document.getElementById('userDisplayName').value = '';
+    document.getElementById('userRole').value = 'user';
+    document.getElementById('userActive').checked = true;
+
+    const modal = document.getElementById('userModal');
+    modal.style.display = 'flex';
+    modal.classList.add('show');
+}
+
+// Edit user
+async function editUser(userId) {
+    try {
+        const response = await fetch(`/api/admin/users/${userId}`);
+        if (!response.ok) throw new Error('Failed to load user');
+
+        const user = await response.json();
+
+        document.getElementById('modalTitle').textContent = 'Edit User';
+        document.getElementById('editUserId').value = user.id;
+        document.getElementById('userEmail').value = user.email;
+        document.getElementById('userPassword').value = '';
+        document.getElementById('userPassword').required = false;
+        document.getElementById('userDisplayName').value = user.display_name || '';
+        document.getElementById('userRole').value = user.role;
+        document.getElementById('userActive').checked = user.is_active;
+
+        const modal = document.getElementById('userModal');
+        modal.style.display = 'flex';
+        modal.classList.add('show');
+    } catch (error) {
+        console.error('Error loading user:', error);
+        alert('Failed to load user details');
+    }
+}
+
+// Close modal
+function closeUserModal() {
+    const modal = document.getElementById('userModal');
+    modal.style.display = 'none';
+    modal.classList.remove('show');
+}
+
+// Handle user form submission
+async function handleUserFormSubmit(e) {
+    e.preventDefault();
+
+    const userId = document.getElementById('editUserId').value;
+    const isEdit = userId !== '';
+
+    const formData = {
+        email: document.getElementById('userEmail').value,
+        display_name: document.getElementById('userDisplayName').value,
+        role: document.getElementById('userRole').value,
+        is_active: document.getElementById('userActive').checked
+    };
+
+    const password = document.getElementById('userPassword').value;
+    if (password) {
+        formData.password = password;
+    }
+
+    try {
+        const url = isEdit ? `/api/admin/users/${userId}` : '/api/admin/users';
+        const method = isEdit ? 'PUT' : 'POST';
+
+        const response = await fetch(url, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(formData)
+        });
+
+        if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.error || 'Failed to save user');
+        }
+
+        closeUserModal();
+        loadUsers();
+        loadAdminStats();
+        alert(isEdit ? 'User updated successfully!' : 'User created successfully!');
+    } catch (error) {
+        console.error('Error saving user:', error);
+        alert('Error: ' + error.message);
+    }
+}
+
+// Delete user
+async function deleteUser(userId) {
+    if (!confirm('Are you sure you want to delete this user? This action cannot be undone.')) {
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/admin/users/${userId}`, {
+            method: 'DELETE'
+        });
+
+        if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.error || 'Failed to delete user');
+        }
+
+        loadUsers();
+        loadAdminStats();
+        alert('User deleted successfully');
+    } catch (error) {
+        console.error('Error deleting user:', error);
+        alert('Error: ' + error.message);
+    }
+}
+
+// Reset user password
+async function resetPassword(userId) {
+    const newPassword = prompt('Enter new password for this user:');
+
+    if (!newPassword) {
+        return;
+    }
+
+    if (newPassword.length < 6) {
+        alert('Password must be at least 6 characters long');
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/admin/users/${userId}/password`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ password: newPassword })
+        });
+
+        if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.error || 'Failed to reset password');
+        }
+
+        alert('Password reset successfully');
+    } catch (error) {
+        console.error('Error resetting password:', error);
+        alert('Error: ' + error.message);
+    }
+}
+
+// Setup admin event listeners
+function setupAdminEventListeners() {
+    // Create user button
+    const createUserBtn = document.getElementById('createUserBtn');
+    if (createUserBtn) {
+        createUserBtn.addEventListener('click', showCreateUserModal);
+    }
+
+    // Search button
+    const adminSearchBtn = document.getElementById('adminSearchBtn');
+    if (adminSearchBtn) {
+        adminSearchBtn.addEventListener('click', loadUsers);
+    }
+
+    // Search input enter key
+    const adminSearchInput = document.getElementById('adminSearchInput');
+    if (adminSearchInput) {
+        adminSearchInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') loadUsers();
+        });
+    }
+
+    // Filter dropdowns
+    const roleFilter = document.getElementById('roleFilter');
+    const statusFilter = document.getElementById('statusFilter');
+    if (roleFilter) roleFilter.addEventListener('change', loadUsers);
+    if (statusFilter) statusFilter.addEventListener('change', loadUsers);
+
+    // Modal close button
+    const closeModal = document.getElementById('closeModal');
+    if (closeModal) {
+        closeModal.addEventListener('click', closeUserModal);
+    }
+
+    // Cancel button
+    const cancelUserForm = document.getElementById('cancelUserForm');
+    if (cancelUserForm) {
+        cancelUserForm.addEventListener('click', closeUserModal);
+    }
+
+    // User form submission
+    const userForm = document.getElementById('userForm');
+    if (userForm) {
+        userForm.addEventListener('submit', handleUserFormSubmit);
+    }
+
+    // Close modal when clicking outside
+    const modal = document.getElementById('userModal');
+    if (modal) {
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                closeUserModal();
+            }
+        });
+    }
+
+    // Tab switching to admin panel
+    const adminTabBtn = document.getElementById('adminTab');
+    if (adminTabBtn) {
+        adminTabBtn.addEventListener('click', () => {
+            loadAdminStats();
+            loadUsers();
+        });
+    }
+}
+
+// Call checkAdminAccess after user is loaded
+const originalLoadCurrentUser = loadCurrentUser;
+loadCurrentUser = async function() {
+    await originalLoadCurrentUser();
+    checkAdminAccess();
+    setupAdminEventListeners();
+};
+
+// Make admin functions global
+window.editUser = editUser;
+window.deleteUser = deleteUser;
+window.resetPassword = resetPassword;
