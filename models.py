@@ -6,11 +6,15 @@ db = SQLAlchemy()
 class Expense(db.Model):
     """Model for storing expense records"""
     id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)
     description = db.Column(db.String(200), nullable=False)
     amount = db.Column(db.Float, nullable=False)
     category = db.Column(db.String(50), nullable=False)
     date = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    # Relationship to User
+    user = db.relationship('User', backref=db.backref('expenses', lazy=True))
 
     def to_dict(self):
         """Convert expense object to dictionary"""
@@ -30,6 +34,7 @@ class Expense(db.Model):
 class Budget(db.Model):
     """Model for storing budget limits per category"""
     id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)
     category = db.Column(db.String(50), nullable=False)
     amount = db.Column(db.Float, nullable=False)
     month = db.Column(db.Integer, nullable=False)  # 1-12
@@ -37,9 +42,12 @@ class Budget(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    # Ensure unique budget per category per month
+    # Relationship to User
+    user = db.relationship('User', backref=db.backref('budgets', lazy=True))
+
+    # Ensure unique budget per user per category per month
     __table_args__ = (
-        db.UniqueConstraint('category', 'month', 'year', name='unique_category_month_year'),
+        db.UniqueConstraint('user_id', 'category', 'month', 'year', name='unique_user_category_month_year'),
     )
 
     def to_dict(self):
@@ -61,6 +69,7 @@ class Budget(db.Model):
 class RecurringExpense(db.Model):
     """Model for storing recurring expense templates"""
     id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)
     description = db.Column(db.String(200), nullable=False)
     amount = db.Column(db.Float, nullable=False)
     category = db.Column(db.String(50), nullable=False)
@@ -71,6 +80,9 @@ class RecurringExpense(db.Model):
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # Relationship to User
+    user = db.relationship('User', backref=db.backref('recurring_expenses', lazy=True))
 
     def to_dict(self):
         """Convert recurring expense object to dictionary"""
