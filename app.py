@@ -2,7 +2,7 @@ from flask import Flask, render_template, request, jsonify, send_file, Response
 from models import db, Expense, Budget, RecurringExpense, User
 from datetime import datetime, timedelta
 from sqlalchemy import extract, func, and_
-from flask_login import LoginManager, login_required
+from flask_login import LoginManager, login_required, current_user
 import csv
 import io
 from dateutil.relativedelta import relativedelta
@@ -70,7 +70,8 @@ def get_expenses():
     start_date = request.args.get('start_date')
     end_date = request.args.get('end_date')
 
-    query = Expense.query
+    # Filter by current user
+    query = Expense.query.filter_by(user_id=current_user.id)
 
     if start_date:
         start = datetime.strptime(start_date, '%Y-%m-%d')
@@ -91,6 +92,7 @@ def add_expense():
 
     try:
         expense = Expense(
+            user_id=current_user.id,
             description=data['description'],
             amount=float(data['amount']),
             category=data['category'],
@@ -107,7 +109,7 @@ def add_expense():
 @login_required
 def update_expense(expense_id):
     """Update an existing expense"""
-    expense = Expense.query.get_or_404(expense_id)
+    expense = Expense.query.filter_by(id=expense_id, user_id=current_user.id).first_or_404()
     data = request.get_json()
 
     try:
@@ -127,7 +129,7 @@ def update_expense(expense_id):
 @login_required
 def delete_expense(expense_id):
     """Delete an expense"""
-    expense = Expense.query.get_or_404(expense_id)
+    expense = Expense.query.filter_by(id=expense_id, user_id=current_user.id).first_or_404()
 
     try:
         db.session.delete(expense)
@@ -141,27 +143,34 @@ def delete_expense(expense_id):
 @login_required
 def get_stats():
     """Get statistics about expenses"""
-    # Total expenses
-    total = db.session.query(func.sum(Expense.amount)).scalar() or 0
+    # Total expenses for current user
+    total = db.session.query(func.sum(Expense.amount)).filter(
+        Expense.user_id == current_user.id
+    ).scalar() or 0
 
-    # Count of expenses
-    count = Expense.query.count()
+    # Count of expenses for current user
+    count = Expense.query.filter_by(user_id=current_user.id).count()
 
-    # Expenses by category
+    # Expenses by category for current user
     by_category = db.session.query(
         Expense.category,
         func.sum(Expense.amount).label('total')
+    ).filter(
+        Expense.user_id == current_user.id
     ).group_by(Expense.category).all()
 
     category_stats = {cat: float(total) for cat, total in by_category}
 
-    # Monthly expenses (current year)
+    # Monthly expenses (current year) for current user
     current_year = datetime.now().year
     monthly = db.session.query(
         extract('month', Expense.date).label('month'),
         func.sum(Expense.amount).label('total')
     ).filter(
-        extract('year', Expense.date) == current_year
+        and_(
+            extract('year', Expense.date) == current_year,
+            Expense.user_id == current_user.id
+        )
     ).group_by('month').all()
 
     monthly_stats = {int(month): float(total) for month, total in monthly}
@@ -178,8 +187,8 @@ def get_stats():
 def export_csv():
     """Export all expenses to CSV file"""
     try:
-        # Get all expenses ordered by date
-        expenses = Expense.query.order_by(Expense.date.desc()).all()
+        # Get all expenses for current user ordered by date
+        expenses = Expense.query.filter_by(user_id=current_user.id).order_by(Expense.date.desc()).all()
 
         # Create CSV in memory
         output = io.StringIO()
@@ -244,6 +253,7 @@ def import_csv():
 
                 # Create new expense (without ID to auto-generate)
                 expense = Expense(
+                    user_id=current_user.id,
                     description=row['Description'],
                     amount=float(row['Amount']),
                     category=row['Category'],
@@ -283,7 +293,8 @@ def get_budgets():
     month = request.args.get('month', type=int)
     year = request.args.get('year', type=int)
 
-    query = Budget.query
+    # Filter by current user
+    query = Budget.query.filter_by(user_id=current_user.id)
 
     if month:
         query = query.filter(Budget.month == month)
@@ -305,8 +316,9 @@ def add_budget():
         month = int(data.get('month', datetime.now().month))
         year = int(data.get('year', datetime.now().year))
 
-        # Check if budget already exists for this category/month/year
+        # Check if budget already exists for this user/category/month/year
         existing = Budget.query.filter_by(
+            user_id=current_user.id,
             category=category,
             month=month,
             year=year
@@ -321,6 +333,7 @@ def add_budget():
         else:
             # Create new budget
             budget = Budget(
+                user_id=current_user.id,
                 category=category,
                 amount=amount,
                 month=month,
@@ -338,7 +351,7 @@ def add_budget():
 @login_required
 def update_budget(budget_id):
     """Update an existing budget"""
-    budget = Budget.query.get_or_404(budget_id)
+    budget = Budget.query.filter_by(id=budget_id, user_id=current_user.id).first_or_404()
     data = request.get_json()
 
     try:
@@ -354,7 +367,7 @@ def update_budget(budget_id):
 @login_required
 def delete_budget(budget_id):
     """Delete a budget"""
-    budget = Budget.query.get_or_404(budget_id)
+    budget = Budget.query.filter_by(id=budget_id, user_id=current_user.id).first_or_404()
 
     try:
         db.session.delete(budget)
@@ -371,17 +384,18 @@ def get_budget_status():
     month = request.args.get('month', datetime.now().month, type=int)
     year = request.args.get('year', datetime.now().year, type=int)
 
-    # Get all budgets for the month
-    budgets = Budget.query.filter_by(month=month, year=year).all()
+    # Get all budgets for the month for current user
+    budgets = Budget.query.filter_by(user_id=current_user.id, month=month, year=year).all()
 
-    # Get expenses for the month grouped by category
+    # Get expenses for the month grouped by category for current user
     expenses = db.session.query(
         Expense.category,
         func.sum(Expense.amount).label('spent')
     ).filter(
         and_(
             extract('month', Expense.date) == month,
-            extract('year', Expense.date) == year
+            extract('year', Expense.date) == year,
+            Expense.user_id == current_user.id
         )
     ).group_by(Expense.category).all()
 
@@ -442,7 +456,7 @@ def calculate_next_due_date(current_date, frequency):
 @login_required
 def get_recurring_expenses():
     """Get all recurring expenses"""
-    recurring = RecurringExpense.query.all()
+    recurring = RecurringExpense.query.filter_by(user_id=current_user.id).all()
     return jsonify([r.to_dict() for r in recurring])
 
 @app.route('/api/recurring-expenses', methods=['POST'])
@@ -456,6 +470,7 @@ def add_recurring_expense():
         end_date = datetime.strptime(data['end_date'], '%Y-%m-%d') if data.get('end_date') else None
 
         recurring = RecurringExpense(
+            user_id=current_user.id,
             description=data['description'],
             amount=float(data['amount']),
             category=data['category'],
@@ -476,7 +491,7 @@ def add_recurring_expense():
 @login_required
 def update_recurring_expense(recurring_id):
     """Update an existing recurring expense"""
-    recurring = RecurringExpense.query.get_or_404(recurring_id)
+    recurring = RecurringExpense.query.filter_by(id=recurring_id, user_id=current_user.id).first_or_404()
     data = request.get_json()
 
     try:
@@ -503,7 +518,7 @@ def update_recurring_expense(recurring_id):
 @login_required
 def delete_recurring_expense(recurring_id):
     """Delete a recurring expense"""
-    recurring = RecurringExpense.query.get_or_404(recurring_id)
+    recurring = RecurringExpense.query.filter_by(id=recurring_id, user_id=current_user.id).first_or_404()
 
     try:
         db.session.delete(recurring)
@@ -517,11 +532,12 @@ def delete_recurring_expense(recurring_id):
 @login_required
 def generate_expense_from_recurring(recurring_id):
     """Generate an expense from a recurring expense template"""
-    recurring = RecurringExpense.query.get_or_404(recurring_id)
+    recurring = RecurringExpense.query.filter_by(id=recurring_id, user_id=current_user.id).first_or_404()
 
     try:
         # Create expense from recurring template
         expense = Expense(
+            user_id=current_user.id,
             description=recurring.description,
             amount=recurring.amount,
             category=recurring.category,
@@ -553,6 +569,7 @@ def process_recurring_expenses():
     try:
         today = datetime.now().date()
         due_recurring = RecurringExpense.query.filter(
+            RecurringExpense.user_id == current_user.id,
             RecurringExpense.is_active == True,
             RecurringExpense.next_due_date <= today
         ).all()
@@ -561,6 +578,7 @@ def process_recurring_expenses():
         for recurring in due_recurring:
             # Create expense
             expense = Expense(
+                user_id=current_user.id,
                 description=recurring.description,
                 amount=recurring.amount,
                 category=recurring.category,
@@ -597,6 +615,7 @@ def get_upcoming_recurring():
         next_30_days = today + timedelta(days=30)
 
         upcoming = RecurringExpense.query.filter(
+            RecurringExpense.user_id == current_user.id,
             RecurringExpense.is_active == True,
             RecurringExpense.next_due_date <= next_30_days
         ).order_by(RecurringExpense.next_due_date).all()
