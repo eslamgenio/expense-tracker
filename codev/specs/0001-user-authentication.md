@@ -10,25 +10,25 @@
 A: Email + password authentication (traditional approach, no external dependencies)
 
 **Q: Should users self-register or admin-controlled?**
-A: Self-registration - users can create their own accounts
+A: Admin-controlled - only admins can create new user accounts (no self-registration)
 
 **Q: How should data be isolated?**
 A: Each user should have their own private expenses, budgets, and recurring expenses
 
 **Q: What user information should we store?**
-A: Email (required for login), display name, created date, and basic account settings
+A: Email (required for login), display name, role (admin/user), created date, and basic account settings
 
 **Q: Should we have password recovery?**
-A: Yes, via email reset link
+A: Admin can reset user passwords (no email-based recovery needed)
 
 **Q: What security features?**
-A: Email verification required, account lockout after failed attempts, "Remember Me" option, password hashing with bcrypt
+A: Account lockout after failed attempts, "Remember Me" option, password hashing with bcrypt (no email verification)
 
 **Q: What account management features?**
-A: Users can change password, update profile, delete account, and export their data
+A: Users can change their own password, update their profile. Admins can manage all users.
 
 **Q: Do we need admin capabilities?**
-A: Not initially - can be added in future enhancement
+A: Yes - admin role with user management UI (create, edit, delete users, reset passwords)
 
 ## Problem Statement
 The current Expense Tracker application has no user authentication system. All users share the same database, which means:
@@ -53,16 +53,15 @@ This makes the application unsuitable for:
 
 ## Desired State
 A fully functional multi-user expense tracker where:
-- Users can register new accounts with email/password
+- Admins can create new user accounts with email/password
 - Users must log in to access the application
 - Each user sees only their own expenses, budgets, and recurring expenses
-- Users can manage their profile and account settings
+- Users can manage their profile and change their password
+- Admins can manage all users (create, edit, delete, reset passwords)
 - Passwords are securely hashed and stored
-- Email verification prevents fake accounts
-- Password recovery allows users to reset forgotten passwords
 - Sessions are managed securely with optional "Remember Me"
 - Failed login attempts are tracked and accounts locked after threshold
-- Users can delete their account and export their data (GDPR compliance)
+- Role-based access control (admin vs regular user)
 
 ## Stakeholders
 - **Primary Users**: Individual users tracking personal expenses
@@ -71,19 +70,20 @@ A fully functional multi-user expense tracker where:
 - **Business Owners**: Product owner deciding feature priority
 
 ## Success Criteria
-- [ ] Users can register new accounts with email and password
-- [ ] Email verification required before account activation
+- [ ] Admins can create new user accounts with email and password
+- [ ] Admins can edit user information and reset passwords
+- [ ] Admins can delete user accounts (cascade deletes all related data)
 - [ ] Users can log in with email/password credentials
 - [ ] Users can log out and sessions are properly terminated
 - [ ] Each user sees only their own expenses, budgets, and recurring expenses
+- [ ] Admins can view user list and manage all users
 - [ ] Passwords are hashed using bcrypt with appropriate salt rounds
-- [ ] Password recovery via email reset link works correctly
-- [ ] Users can change their password when logged in
-- [ ] Users can update their profile information
-- [ ] Users can delete their account (cascade deletes all related data)
+- [ ] Users can change their own password when logged in
+- [ ] Users can update their own profile information
 - [ ] Account lockout after 5 failed login attempts within 15 minutes
 - [ ] "Remember Me" functionality extends session duration
-- [ ] All API endpoints require authentication (except register/login/password-reset)
+- [ ] Role-based access control enforced (admin-only endpoints protected)
+- [ ] All API endpoints require authentication (except login)
 - [ ] All tests pass with >90% coverage
 - [ ] No security vulnerabilities in authentication flow
 - [ ] Documentation updated with authentication setup instructions
@@ -98,44 +98,47 @@ A fully functional multi-user expense tracker where:
 - Must work with existing expense tracking features without breaking them
 
 ### Business Constraints
-- Should not require SMTP configuration for development (use file-based email in dev)
+- No external services required (no email system needed)
 - Must be implementable without external paid services
 - Should maintain simple deployment process
 - Need to preserve existing data structure and migrations
+- First user created should be admin (or create via CLI command)
 
 ## Assumptions
-- Users have valid email addresses
-- Email delivery system is available (or file-based for dev)
-- Users understand basic email verification flow
+- Users have valid email addresses for login
+- Admins will be responsible for user onboarding
 - Session storage using Flask-Login or similar is acceptable
 - HTTPS will be used in production (secure cookie transmission)
 - Database migration tools (Flask-Migrate/Alembic) will be added
+- At least one admin user exists (created via CLI or migration)
 
 ## Solution Approaches
 
-### Approach 1: Flask-Login with Email Verification (Recommended)
-**Description**: Use Flask-Login for session management, Flask-Mail for email, itsdangerous for secure tokens, and bcrypt for password hashing.
+### Approach 1: Flask-Login with Role-Based Access Control (Recommended)
+**Description**: Use Flask-Login for session management with admin role for user management, bcrypt for password hashing.
 
 **Technical Design**:
-- Add User model with email, password_hash, is_verified, is_active fields
+- Add User model with email, password_hash, role (admin/user), is_active fields
 - Use Flask-Login for session management and @login_required decorator
-- Use itsdangerous URLSafeTimedSerializer for verification/reset tokens
+- Create custom @admin_required decorator for admin-only endpoints
 - Add foreign key user_id to Expense, Budget, RecurringExpense models
-- Create authentication blueprints for register, login, logout, verify, reset endpoints
-- Add middleware to filter all queries by current_user.id
+- Create authentication blueprints for login, logout endpoints
+- Create admin blueprints for user management (CRUD operations)
+- Add middleware to filter all queries by current_user.id (except for admins viewing user list)
 
 **Pros**:
 - Flask-Login is battle-tested and widely used
 - Built-in session management and user loading
 - @login_required decorator makes protecting routes simple
-- itsdangerous tokens are cryptographically secure
+- No external dependencies needed (no email system)
 - Integrates seamlessly with Flask ecosystem
 - Well-documented with extensive community support
+- Simpler than email-based verification
 
 **Cons**:
-- Adds multiple dependencies (Flask-Login, Flask-Mail, bcrypt, itsdangerous)
-- Requires email configuration (though can use file-based in dev)
 - Session-based auth (not stateless like JWT)
+- Need to ensure first admin user creation
+- Admin must manually create all users
 
 **Estimated Complexity**: Medium
 **Risk Level**: Low
@@ -193,9 +196,9 @@ A fully functional multi-user expense tracker where:
 **Estimated Complexity**: Low (setup) / High (customization)
 **Risk Level**: Low-Medium
 
-**Selected Approach**: **Approach 1 - Flask-Login with Email Verification**
+**Selected Approach**: **Approach 1 - Flask-Login with Role-Based Access Control**
 
-**Rationale**: Best balance of simplicity, security, and flexibility. Flask-Login is lightweight but powerful, integrates naturally with Flask, and gives us full control over the UI/UX while handling session management reliably. We only add what we need without bloat.
+**Rationale**: Best balance of simplicity, security, and flexibility. Flask-Login is lightweight but powerful, integrates naturally with Flask, and gives us full control over the UI/UX while handling session management reliably. Admin-controlled user management eliminates the need for email verification and external email services, simplifying deployment and maintenance.
 
 ## Open Questions
 
@@ -223,13 +226,15 @@ A fully functional multi-user expense tracker where:
 ### Authentication
 - Passwords hashed with bcrypt (cost factor 12)
 - Minimum password length: 8 characters
-- Email verification required before account activation
-- Secure token generation for email verification (itsdangerous)
-- Password reset tokens expire after 1 hour
+- Admin sets initial passwords when creating users
+- Users can change their own passwords after first login
 
 ### Authorization
 - All expense data filtered by user_id (row-level security)
 - API endpoints protected with @login_required decorator
+- Admin endpoints protected with @admin_required decorator
+- Role-based access control (admin vs user)
+- Admins cannot see other users' expenses (only manage users)
 - CSRF protection enabled on all POST/PUT/DELETE endpoints
 - Session cookies set with httpOnly, secure (in production), and sameSite flags
 
@@ -247,22 +252,22 @@ A fully functional multi-user expense tracker where:
 
 ## Test Scenarios
 ### Functional Tests
-1. **User Registration Happy Path**
-   - User provides valid email and password
-   - Verification email sent
-   - User clicks verification link
-   - Account activated and user can log in
+1. **Admin Creates User Happy Path**
+   - Admin logs in
+   - Admin navigates to user management
+   - Admin creates new user with email and password
+   - New user can log in with credentials
 
 2. **User Login Happy Path**
-   - Registered verified user enters correct credentials
+   - User enters correct credentials
    - Session created and user redirected to dashboard
    - User sees only their own expenses
 
-3. **Password Reset Flow**
-   - User requests password reset
-   - Reset email sent with token link
-   - User clicks link and sets new password
+3. **Admin Password Reset Flow**
+   - Admin navigates to user management
+   - Admin resets user password
    - User can log in with new password
+   - User should change password after first login
 
 4. **Account Lockout**
    - User enters wrong password 5 times
@@ -276,13 +281,18 @@ A fully functional multi-user expense tracker where:
    - User B cannot see User A's expenses
    - User B can only see their own data
 
+6. **Role-Based Access Control**
+   - Regular user attempts to access /admin/users
+   - Access denied, redirected to dashboard
+   - Admin can access admin panel and manage users
+
 ### Edge Cases
-1. Duplicate email registration attempt (should fail gracefully)
-2. Expired verification token (should show error, allow resend)
-3. Expired password reset token (should show error, allow new request)
-4. Login attempt on unverified account (should show verification required message)
-5. Session expiry while user is active (should redirect to login)
-6. Remember Me cookie after session expires (should auto-login)
+1. Duplicate email attempt (should fail gracefully during user creation)
+2. Admin attempts to delete themselves (should show warning or prevent)
+3. Session expiry while user is active (should redirect to login)
+4. Remember Me cookie after session expires (should auto-login)
+5. Non-admin user attempts to call admin API endpoints (should return 403)
+6. Admin deletes user with data (cascade delete should remove all user data)
 
 ### Non-Functional Tests
 1. **Security Testing**
@@ -311,12 +321,8 @@ CREATE TABLE users (
     email VARCHAR(120) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     display_name VARCHAR(100),
-    is_verified BOOLEAN DEFAULT FALSE,
+    role VARCHAR(20) DEFAULT 'user',  -- 'admin' or 'user'
     is_active BOOLEAN DEFAULT TRUE,
-    verification_token VARCHAR(255),
-    verification_sent_at DATETIME,
-    reset_token VARCHAR(255),
-    reset_sent_at DATETIME,
     failed_login_attempts INTEGER DEFAULT 0,
     locked_until DATETIME,
     last_login DATETIME,
@@ -325,6 +331,7 @@ CREATE TABLE users (
 );
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_is_active ON users(is_active);
+CREATE INDEX idx_users_role ON users(role);
 ```
 
 ### Modified Tables: Add user_id Foreign Key
@@ -358,21 +365,24 @@ CREATE INDEX idx_login_attempts_attempted_at ON login_attempts(attempted_at);
 ## API Endpoints
 
 ### Authentication Endpoints
-- `POST /api/auth/register` - Register new user account
 - `POST /api/auth/login` - Login with email/password
 - `POST /api/auth/logout` - Logout current user
-- `GET /api/auth/verify/<token>` - Verify email with token
-- `POST /api/auth/resend-verification` - Resend verification email
-- `POST /api/auth/forgot-password` - Request password reset
-- `POST /api/auth/reset-password/<token>` - Reset password with token
-- `GET /api/auth/me` - Get current user info
+- `GET /api/auth/me` - Get current user info and role
 
-### User Management Endpoints
+### User Profile Endpoints (Regular Users)
 - `GET /api/user/profile` - Get current user profile
-- `PUT /api/user/profile` - Update user profile
-- `PUT /api/user/password` - Change password (requires current password)
-- `DELETE /api/user/account` - Delete account and all data
-- `GET /api/user/export` - Export all user data (CSV)
+- `PUT /api/user/profile` - Update own profile (display_name only)
+- `PUT /api/user/password` - Change own password (requires current password)
+- `GET /api/user/export` - Export all own user data (CSV)
+
+### Admin User Management Endpoints (Admin Only)
+- `GET /api/admin/users` - List all users
+- `GET /api/admin/users/<id>` - Get specific user details
+- `POST /api/admin/users` - Create new user (set email, password, role)
+- `PUT /api/admin/users/<id>` - Update user (email, display_name, role, is_active)
+- `PUT /api/admin/users/<id>/password` - Reset user password (admin sets new password)
+- `DELETE /api/admin/users/<id>` - Delete user and all their data
+- `GET /api/admin/stats` - Get system-wide statistics
 
 ### Modified Existing Endpoints
 All existing expense endpoints will require authentication and filter by user_id:
@@ -388,79 +398,73 @@ All existing expense endpoints will require authentication and filter by user_id
 1. **Login Page** (`/login`)
    - Email and password input fields
    - "Remember Me" checkbox
-   - "Forgot Password?" link
-   - "Don't have an account? Register" link
    - Error message display
+   - Simple, clean design
 
-2. **Registration Page** (`/register`)
-   - Email, password, confirm password fields
-   - Password strength indicator
-   - "Already have an account? Login" link
-   - Terms of service acceptance (optional)
-   - Success message with verification instructions
-
-3. **Email Verification Page** (`/verify/<token>`)
-   - Success/failure message
-   - Automatic redirect to login on success
-   - Resend verification option on failure
-
-4. **Forgot Password Page** (`/forgot-password`)
-   - Email input field
-   - Submit button
-   - Success message with instructions
-
-5. **Reset Password Page** (`/reset-password/<token>`)
-   - New password and confirm password fields
-   - Password strength indicator
-   - Submit button
-
-6. **User Profile Page** (`/profile`)
-   - Display user information
-   - Edit profile form
-   - Change password section
-   - Delete account button (with confirmation)
+2. **User Profile Page** (`/profile`)
+   - Display user information (email, display name, role)
+   - Edit profile form (display name only)
+   - Change password section (requires current password)
    - Export data button
 
+3. **Admin User Management Page** (`/admin/users`) - Admin Only
+   - List all users in a table (email, display name, role, status, created date)
+   - Search/filter users
+   - Create new user button
+   - Edit user button for each row
+   - Delete user button for each row
+   - Reset password button for each row
+
+4. **Admin Create/Edit User Modal/Page** - Admin Only
+   - Email input field
+   - Display name input field
+   - Role selector (admin/user)
+   - Password field (for new users or reset)
+   - Confirm password field
+   - Is Active toggle
+   - Save/Cancel buttons
+
 ### Existing Pages Modifications
-- Add user menu in navigation (display name, logout button)
+- Add user menu in navigation (display name, role badge, profile link, logout button)
+- Add "Admin Panel" link in navigation (only visible to admins)
 - Redirect to login if not authenticated
 - Show loading state during auth check
 - Handle session expiry gracefully
+- Add role-based UI element visibility (show/hide admin features)
 
 ## Dependencies
 ### New Python Packages
 - `Flask-Login==0.6.3` - Session management
-- `Flask-Mail==0.9.1` - Email sending
 - `Flask-Migrate==4.0.5` - Database migrations
 - `bcrypt==4.1.2` - Password hashing
-- `itsdangerous==2.1.2` - Token generation (already included with Flask)
 - `Flask-Limiter==3.5.0` - Rate limiting (recommended)
-- `email-validator==2.1.0` - Email validation
 
 ### Configuration Requirements
-- SMTP settings (or file-based email backend for development)
 - Secret key for session encryption
-- Token expiry settings
+- Session timeout settings
 - Rate limiting configuration
+- Initial admin user creation (via CLI or migration)
 
 ## Migration Strategy
-1. **Phase 1**: Add User model and authentication endpoints (no data migration yet)
-2. **Phase 2**: Add login/register UI and test with new users
-3. **Phase 3**: Add user_id columns to existing tables (nullable initially)
-4. **Phase 4**: Create default user for existing data or allow admin to assign
-5. **Phase 5**: Make user_id NOT NULL and enforce authentication on all endpoints
-6. **Phase 6**: Add user management features (profile, delete, export)
+1. **Phase 1**: Add User model and authentication endpoints (create admin user via CLI)
+2. **Phase 2**: Add login UI and test authentication flow
+3. **Phase 3**: Add admin user management UI (CRUD operations)
+4. **Phase 4**: Add user_id columns to existing tables (nullable initially)
+5. **Phase 5**: Create default admin user and assign existing data to admin (or allow admin to assign)
+6. **Phase 6**: Make user_id NOT NULL and enforce authentication on all endpoints
+7. **Phase 7**: Add user profile features (edit profile, change password, export data)
 
 ## Risks and Mitigation
 | Risk | Probability | Impact | Mitigation Strategy |
 |------|------------|--------|-------------------|
-| Password reset email not delivered | Medium | High | Implement file-based email in dev, provide clear SMTP setup docs, add email delivery logging |
+| No admin user exists | Medium | High | Provide CLI command to create first admin, include in setup documentation, add migration to create default admin |
+| Admin forgets password | Medium | High | Provide CLI command to reset admin password, document recovery procedure |
+| Admin accidentally deletes themselves | Low | High | Prevent self-deletion in UI and API, require confirmation |
 | Session fixation attacks | Low | High | Use Flask-Login's session protection, regenerate session on login |
 | Existing data loss during migration | Low | High | Backup database before migration, test migration thoroughly, provide rollback script |
-| User lockout from forgotten password | Medium | Medium | Ensure password reset flow is well-tested, provide support contact |
 | Performance degradation with user_id filtering | Low | Medium | Add indexes on user_id columns, test with realistic data volume |
-| Email enumeration vulnerability | Medium | Low | Use same response for existing/non-existing emails in forgot password |
-| Brute force login attacks | High | Medium | Implement account lockout, add rate limiting, use CAPTCHA if needed |
+| Brute force login attacks | High | Medium | Implement account lockout, add rate limiting |
+| Privilege escalation | Low | High | Validate role on every admin request, use @admin_required decorator consistently |
 
 ## Consultation Log
 **Protocol**: Spider-Solo (no multi-agent consultation)
@@ -468,11 +472,13 @@ All existing expense endpoints will require authentication and filter by user_id
 
 **Self-Review Notes**:
 - Flask-Login approach chosen for balance of simplicity and security
-- Email verification adds security layer but can be disabled in dev
+- Admin-controlled user management eliminates need for email system
+- Role-based access control (admin/user) for proper authorization
 - Database schema designed for clean data isolation per user
-- Migration strategy accounts for existing data preservation
+- Migration strategy accounts for existing data preservation and initial admin creation
 - Security considerations follow OWASP best practices
 - Test coverage plan ensures >90% coverage requirement
+- CLI commands provided for admin user management (create, reset password)
 
 ## Approval
 - [ ] Technical Lead Review (User)
@@ -481,7 +487,9 @@ All existing expense endpoints will require authentication and filter by user_id
 
 ## Notes
 - This specification uses Flask-Login as the recommended approach for simplicity and flexibility
-- Email verification is required for security, but can be disabled in development via config
-- The system is designed to be extended with OAuth2, 2FA, and RBAC in future iterations
-- All sensitive user data (passwords, tokens) follow security best practices
-- GDPR compliance considered with data export and account deletion features
+- Admin-controlled user management simplifies deployment (no email server required)
+- Role-based access control (RBAC) with admin and user roles
+- The system is designed to be extended with OAuth2, 2FA, and additional roles in future iterations
+- All sensitive user data (passwords) follow security best practices
+- CLI commands will be provided for critical admin operations (create admin, reset password)
+- First admin user must be created via CLI command or migration before system use
