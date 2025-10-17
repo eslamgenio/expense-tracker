@@ -1,0 +1,577 @@
+from flask import Flask, render_template, request, jsonify, send_file, Response
+from models import db, Expense, Budget, RecurringExpense, User
+from datetime import datetime, timedelta
+from sqlalchemy import extract, func, and_
+from flask_login import LoginManager
+import csv
+import io
+from dateutil.relativedelta import relativedelta
+import os
+
+app = Flask(__name__)
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///expenses.db'
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
+
+db.init_app(app)
+
+# Flask-Login configuration
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = 'auth.login'
+
+
+@login_manager.user_loader
+def load_user(user_id):
+    """Load user by ID for Flask-Login"""
+    return User.query.get(int(user_id))
+
+
+@login_manager.unauthorized_handler
+def unauthorized():
+    """Return JSON response for unauthorized API requests"""
+    return jsonify({'error': 'Authentication required'}), 401
+
+
+# Register authentication blueprint
+from auth import auth_bp
+app.register_blueprint(auth_bp)
+
+# Register CLI commands
+from cli import register_commands
+register_commands(app)
+
+# Create database tables
+with app.app_context():
+    db.create_all()
+
+@app.route('/')
+def index():
+    """Render the main page"""
+    return render_template('index.html')
+
+@app.route('/api/expenses', methods=['GET'])
+def get_expenses():
+    """Get all expenses or filter by date range"""
+    start_date = request.args.get('start_date')
+    end_date = request.args.get('end_date')
+
+    query = Expense.query
+
+    if start_date:
+        start = datetime.strptime(start_date, '%Y-%m-%d')
+        query = query.filter(Expense.date >= start)
+
+    if end_date:
+        end = datetime.strptime(end_date, '%Y-%m-%d')
+        query = query.filter(Expense.date <= end)
+
+    expenses = query.order_by(Expense.date.desc()).all()
+    return jsonify([expense.to_dict() for expense in expenses])
+
+@app.route('/api/expenses', methods=['POST'])
+def add_expense():
+    """Add a new expense"""
+    data = request.get_json()
+
+    try:
+        expense = Expense(
+            description=data['description'],
+            amount=float(data['amount']),
+            category=data['category'],
+            date=datetime.strptime(data['date'], '%Y-%m-%d')
+        )
+        db.session.add(expense)
+        db.session.commit()
+        return jsonify(expense.to_dict()), 201
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+@app.route('/api/expenses/<int:expense_id>', methods=['PUT'])
+def update_expense(expense_id):
+    """Update an existing expense"""
+    expense = Expense.query.get_or_404(expense_id)
+    data = request.get_json()
+
+    try:
+        expense.description = data.get('description', expense.description)
+        expense.amount = float(data.get('amount', expense.amount))
+        expense.category = data.get('category', expense.category)
+        if 'date' in data:
+            expense.date = datetime.strptime(data['date'], '%Y-%m-%d')
+
+        db.session.commit()
+        return jsonify(expense.to_dict())
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+@app.route('/api/expenses/<int:expense_id>', methods=['DELETE'])
+def delete_expense(expense_id):
+    """Delete an expense"""
+    expense = Expense.query.get_or_404(expense_id)
+
+    try:
+        db.session.delete(expense)
+        db.session.commit()
+        return jsonify({'message': 'Expense deleted successfully'}), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+@app.route('/api/stats', methods=['GET'])
+def get_stats():
+    """Get statistics about expenses"""
+    # Total expenses
+    total = db.session.query(func.sum(Expense.amount)).scalar() or 0
+
+    # Count of expenses
+    count = Expense.query.count()
+
+    # Expenses by category
+    by_category = db.session.query(
+        Expense.category,
+        func.sum(Expense.amount).label('total')
+    ).group_by(Expense.category).all()
+
+    category_stats = {cat: float(total) for cat, total in by_category}
+
+    # Monthly expenses (current year)
+    current_year = datetime.now().year
+    monthly = db.session.query(
+        extract('month', Expense.date).label('month'),
+        func.sum(Expense.amount).label('total')
+    ).filter(
+        extract('year', Expense.date) == current_year
+    ).group_by('month').all()
+
+    monthly_stats = {int(month): float(total) for month, total in monthly}
+
+    return jsonify({
+        'total': float(total),
+        'count': count,
+        'by_category': category_stats,
+        'monthly': monthly_stats
+    })
+
+@app.route('/api/export/csv', methods=['GET'])
+def export_csv():
+    """Export all expenses to CSV file"""
+    try:
+        # Get all expenses ordered by date
+        expenses = Expense.query.order_by(Expense.date.desc()).all()
+
+        # Create CSV in memory
+        output = io.StringIO()
+        writer = csv.writer(output)
+
+        # Write header
+        writer.writerow(['ID', 'Description', 'Amount', 'Category', 'Date', 'Created At'])
+
+        # Write expense data
+        for expense in expenses:
+            writer.writerow([
+                expense.id,
+                expense.description,
+                expense.amount,
+                expense.category,
+                expense.date.strftime('%Y-%m-%d'),
+                expense.created_at.strftime('%Y-%m-%d %H:%M:%S')
+            ])
+
+        # Prepare response
+        output.seek(0)
+        return Response(
+            output.getvalue(),
+            mimetype='text/csv',
+            headers={
+                'Content-Disposition': f'attachment; filename=expenses_export_{datetime.now().strftime("%Y%m%d_%H%M%S")}.csv'
+            }
+        )
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+
+@app.route('/api/import/csv', methods=['POST'])
+def import_csv():
+    """Import expenses from CSV file"""
+    try:
+        if 'file' not in request.files:
+            return jsonify({'error': 'No file provided'}), 400
+
+        file = request.files['file']
+
+        if file.filename == '':
+            return jsonify({'error': 'No file selected'}), 400
+
+        if not file.filename.endswith('.csv'):
+            return jsonify({'error': 'File must be a CSV'}), 400
+
+        # Read CSV file
+        stream = io.StringIO(file.stream.read().decode("UTF-8"), newline=None)
+        csv_reader = csv.DictReader(stream)
+
+        imported_count = 0
+        errors = []
+
+        for row_num, row in enumerate(csv_reader, start=2):
+            try:
+                # Skip if row already exists by ID (if ID is provided)
+                if 'ID' in row and row['ID']:
+                    existing = Expense.query.get(int(row['ID']))
+                    if existing:
+                        continue
+
+                # Create new expense (without ID to auto-generate)
+                expense = Expense(
+                    description=row['Description'],
+                    amount=float(row['Amount']),
+                    category=row['Category'],
+                    date=datetime.strptime(row['Date'], '%Y-%m-%d')
+                )
+                db.session.add(expense)
+                imported_count += 1
+
+            except Exception as e:
+                errors.append(f"Row {row_num}: {str(e)}")
+
+        # Commit all changes
+        db.session.commit()
+
+        response = {
+            'success': True,
+            'imported': imported_count,
+            'message': f'Successfully imported {imported_count} expenses'
+        }
+
+        if errors:
+            response['errors'] = errors
+            response['message'] += f' ({len(errors)} errors)'
+
+        return jsonify(response), 200
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+# Budget API Endpoints
+
+@app.route('/api/budgets', methods=['GET'])
+def get_budgets():
+    """Get all budgets or filter by month/year"""
+    month = request.args.get('month', type=int)
+    year = request.args.get('year', type=int)
+
+    query = Budget.query
+
+    if month:
+        query = query.filter(Budget.month == month)
+    if year:
+        query = query.filter(Budget.year == year)
+
+    budgets = query.all()
+    return jsonify([budget.to_dict() for budget in budgets])
+
+@app.route('/api/budgets', methods=['POST'])
+def add_budget():
+    """Add a new budget or update existing one for category/month/year"""
+    data = request.get_json()
+
+    try:
+        category = data['category']
+        amount = float(data['amount'])
+        month = int(data.get('month', datetime.now().month))
+        year = int(data.get('year', datetime.now().year))
+
+        # Check if budget already exists for this category/month/year
+        existing = Budget.query.filter_by(
+            category=category,
+            month=month,
+            year=year
+        ).first()
+
+        if existing:
+            # Update existing budget
+            existing.amount = amount
+            existing.updated_at = datetime.utcnow()
+            db.session.commit()
+            return jsonify(existing.to_dict()), 200
+        else:
+            # Create new budget
+            budget = Budget(
+                category=category,
+                amount=amount,
+                month=month,
+                year=year
+            )
+            db.session.add(budget)
+            db.session.commit()
+            return jsonify(budget.to_dict()), 201
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+@app.route('/api/budgets/<int:budget_id>', methods=['PUT'])
+def update_budget(budget_id):
+    """Update an existing budget"""
+    budget = Budget.query.get_or_404(budget_id)
+    data = request.get_json()
+
+    try:
+        budget.amount = float(data.get('amount', budget.amount))
+        budget.updated_at = datetime.utcnow()
+        db.session.commit()
+        return jsonify(budget.to_dict())
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+@app.route('/api/budgets/<int:budget_id>', methods=['DELETE'])
+def delete_budget(budget_id):
+    """Delete a budget"""
+    budget = Budget.query.get_or_404(budget_id)
+
+    try:
+        db.session.delete(budget)
+        db.session.commit()
+        return jsonify({'message': 'Budget deleted successfully'}), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+@app.route('/api/budget-status', methods=['GET'])
+def get_budget_status():
+    """Get budget status with spending for current month"""
+    month = request.args.get('month', datetime.now().month, type=int)
+    year = request.args.get('year', datetime.now().year, type=int)
+
+    # Get all budgets for the month
+    budgets = Budget.query.filter_by(month=month, year=year).all()
+
+    # Get expenses for the month grouped by category
+    expenses = db.session.query(
+        Expense.category,
+        func.sum(Expense.amount).label('spent')
+    ).filter(
+        and_(
+            extract('month', Expense.date) == month,
+            extract('year', Expense.date) == year
+        )
+    ).group_by(Expense.category).all()
+
+    # Create spending dict
+    spending = {cat: float(spent) for cat, spent in expenses}
+
+    # Build budget status
+    budget_status = []
+    for budget in budgets:
+        spent = spending.get(budget.category, 0.0)
+        remaining = budget.amount - spent
+        percentage = (spent / budget.amount * 100) if budget.amount > 0 else 0
+
+        # Determine status
+        if percentage >= 100:
+            status = 'exceeded'
+        elif percentage >= 90:
+            status = 'critical'
+        elif percentage >= 70:
+            status = 'warning'
+        else:
+            status = 'good'
+
+        budget_status.append({
+            'id': budget.id,
+            'category': budget.category,
+            'budget': budget.amount,
+            'spent': spent,
+            'remaining': remaining,
+            'percentage': round(percentage, 1),
+            'status': status
+        })
+
+    # Sort by percentage descending
+    budget_status.sort(key=lambda x: x['percentage'], reverse=True)
+
+    return jsonify({
+        'month': month,
+        'year': year,
+        'budgets': budget_status
+    })
+
+# Recurring Expenses API Endpoints
+
+def calculate_next_due_date(current_date, frequency):
+    """Calculate the next due date based on frequency"""
+    if frequency == 'daily':
+        return current_date + timedelta(days=1)
+    elif frequency == 'weekly':
+        return current_date + timedelta(weeks=1)
+    elif frequency == 'monthly':
+        return current_date + relativedelta(months=1)
+    elif frequency == 'yearly':
+        return current_date + relativedelta(years=1)
+    return current_date
+
+@app.route('/api/recurring-expenses', methods=['GET'])
+def get_recurring_expenses():
+    """Get all recurring expenses"""
+    recurring = RecurringExpense.query.all()
+    return jsonify([r.to_dict() for r in recurring])
+
+@app.route('/api/recurring-expenses', methods=['POST'])
+def add_recurring_expense():
+    """Add a new recurring expense"""
+    data = request.get_json()
+
+    try:
+        start_date = datetime.strptime(data['start_date'], '%Y-%m-%d')
+        end_date = datetime.strptime(data['end_date'], '%Y-%m-%d') if data.get('end_date') else None
+
+        recurring = RecurringExpense(
+            description=data['description'],
+            amount=float(data['amount']),
+            category=data['category'],
+            frequency=data['frequency'],
+            start_date=start_date,
+            next_due_date=start_date,
+            end_date=end_date,
+            is_active=True
+        )
+        db.session.add(recurring)
+        db.session.commit()
+        return jsonify(recurring.to_dict()), 201
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+@app.route('/api/recurring-expenses/<int:recurring_id>', methods=['PUT'])
+def update_recurring_expense(recurring_id):
+    """Update an existing recurring expense"""
+    recurring = RecurringExpense.query.get_or_404(recurring_id)
+    data = request.get_json()
+
+    try:
+        recurring.description = data.get('description', recurring.description)
+        recurring.amount = float(data.get('amount', recurring.amount))
+        recurring.category = data.get('category', recurring.category)
+        recurring.frequency = data.get('frequency', recurring.frequency)
+
+        if 'start_date' in data:
+            recurring.start_date = datetime.strptime(data['start_date'], '%Y-%m-%d')
+        if 'end_date' in data:
+            recurring.end_date = datetime.strptime(data['end_date'], '%Y-%m-%d') if data['end_date'] else None
+        if 'is_active' in data:
+            recurring.is_active = data['is_active']
+
+        recurring.updated_at = datetime.utcnow()
+        db.session.commit()
+        return jsonify(recurring.to_dict())
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+@app.route('/api/recurring-expenses/<int:recurring_id>', methods=['DELETE'])
+def delete_recurring_expense(recurring_id):
+    """Delete a recurring expense"""
+    recurring = RecurringExpense.query.get_or_404(recurring_id)
+
+    try:
+        db.session.delete(recurring)
+        db.session.commit()
+        return jsonify({'message': 'Recurring expense deleted successfully'}), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+@app.route('/api/recurring-expenses/<int:recurring_id>/generate', methods=['POST'])
+def generate_expense_from_recurring(recurring_id):
+    """Generate an expense from a recurring expense template"""
+    recurring = RecurringExpense.query.get_or_404(recurring_id)
+
+    try:
+        # Create expense from recurring template
+        expense = Expense(
+            description=recurring.description,
+            amount=recurring.amount,
+            category=recurring.category,
+            date=recurring.next_due_date
+        )
+        db.session.add(expense)
+
+        # Update next due date
+        recurring.next_due_date = calculate_next_due_date(recurring.next_due_date, recurring.frequency)
+        recurring.updated_at = datetime.utcnow()
+
+        # Check if recurring should be deactivated (past end date)
+        if recurring.end_date and recurring.next_due_date > recurring.end_date:
+            recurring.is_active = False
+
+        db.session.commit()
+        return jsonify({
+            'expense': expense.to_dict(),
+            'recurring': recurring.to_dict()
+        }), 201
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+@app.route('/api/recurring-expenses/process', methods=['POST'])
+def process_recurring_expenses():
+    """Process all due recurring expenses"""
+    try:
+        today = datetime.now().date()
+        due_recurring = RecurringExpense.query.filter(
+            RecurringExpense.is_active == True,
+            RecurringExpense.next_due_date <= today
+        ).all()
+
+        generated_count = 0
+        for recurring in due_recurring:
+            # Create expense
+            expense = Expense(
+                description=recurring.description,
+                amount=recurring.amount,
+                category=recurring.category,
+                date=recurring.next_due_date
+            )
+            db.session.add(expense)
+
+            # Update next due date
+            recurring.next_due_date = calculate_next_due_date(recurring.next_due_date, recurring.frequency)
+            recurring.updated_at = datetime.utcnow()
+
+            # Check if recurring should be deactivated
+            if recurring.end_date and recurring.next_due_date > recurring.end_date:
+                recurring.is_active = False
+
+            generated_count += 1
+
+        db.session.commit()
+        return jsonify({
+            'success': True,
+            'generated': generated_count,
+            'message': f'Successfully generated {generated_count} expenses'
+        }), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+
+@app.route('/api/recurring-expenses/upcoming', methods=['GET'])
+def get_upcoming_recurring():
+    """Get upcoming recurring expenses for the next 30 days"""
+    try:
+        today = datetime.now().date()
+        next_30_days = today + timedelta(days=30)
+
+        upcoming = RecurringExpense.query.filter(
+            RecurringExpense.is_active == True,
+            RecurringExpense.next_due_date <= next_30_days
+        ).order_by(RecurringExpense.next_due_date).all()
+
+        return jsonify([r.to_dict() for r in upcoming])
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+
+if __name__ == '__main__':
+    app.run(debug=True, host='0.0.0.0', port=5000)
