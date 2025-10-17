@@ -2,8 +2,9 @@
 
 ## Metadata
 - **ID**: 0001-user-authentication
-- **Status**: draft
+- **Status**: approved
 - **Created**: 2025-10-17
+- **Approved**: 2025-10-17
 
 ## Clarifying Questions Asked
 **Q: What authentication method should we use?**
@@ -481,9 +482,9 @@ All existing expense endpoints will require authentication and filter by user_id
 - CLI commands provided for admin user management (create, reset password)
 
 ## Approval
-- [ ] Technical Lead Review (User)
-- [ ] Product Owner Review (User)
-- [ ] Stakeholder Sign-off (User)
+- [x] Technical Lead Review (User) - Approved 2025-10-17
+- [x] Product Owner Review (User) - Approved 2025-10-17
+- [x] Stakeholder Sign-off (User) - Approved 2025-10-17
 
 ## Notes
 - This specification uses Flask-Login as the recommended approach for simplicity and flexibility
