@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Expense Tracker</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-content">
+                <div class="header-left">
+                    <h1>Expense Tracker</h1>
+                    <p class="subtitle">Track your expenses efficiently</p>
+                </div>
+                <div class="header-right">
+                    <span id="currentUserEmail" class="user-email"></span>
+                    <button id="logoutBtn" class="btn btn-secondary btn-small">Logout</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Tab Navigation -->
+        <nav class="tab-navigation">
+            <button class="tab-btn active" data-tab="dashboard">
+                <span class="tab-icon">📊</span>
+                Dashboard
+            </button>
+            <button class="tab-btn" data-tab="expenses">
+                <span class="tab-icon">💰</span>
+                Expenses
+            </button>
+            <button class="tab-btn" data-tab="settings">
+                <span class="tab-icon">⚙️</span>
+                Settings
+            </button>
+        </nav>
+
+        <!-- Dashboard Tab -->
+        <div id="dashboard-tab" class="tab-content active">
+            <!-- Statistics Dashboard -->
+            <div class="stats-container">
+                <div class="stat-card">
+                    <h3>Total Expenses</h3>
+                    <p class="stat-value" id="totalExpenses">$0.00</p>
+                </div>
+                <div class="stat-card">
+                    <h3>Number of Transactions</h3>
+                    <p class="stat-value" id="expenseCount">0</p>
+                </div>
+                <div class="stat-card">
+                    <h3>Average Expense</h3>
+                    <p class="stat-value" id="avgExpense">$0.00</p>
+                </div>
+            </div>
+
+            <!-- Charts Section -->
+            <div class="charts-grid">
+                <div class="card chart-card">
+                    <h2>Spending Trends</h2>
+                    <canvas id="spendingTrendsChart"></canvas>
+                </div>
+                <div class="card chart-card">
+                    <h2>Category Breakdown</h2>
+                    <canvas id="categoryPieChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Budget vs Actual Chart -->
+            <div class="card chart-card-wide">
+                <h2>Budget vs Actual Spending</h2>
+                <canvas id="budgetComparisonChart"></canvas>
+            </div>
+
+            <!-- Budget Overview -->
+            <div class="card">
+                <div class="card-header-with-action">
+                    <h2>Budget Overview</h2>
+                    <button class="btn btn-secondary btn-small" onclick="switchTab('settings')">Manage Budgets</button>
+                </div>
+                <div id="dashboardBudgetStatus" class="budget-status-container"></div>
+            </div>
+
+            <!-- Upcoming Recurring Expenses -->
+            <div class="card">
+                <div class="card-header-with-action">
+                    <h2>Upcoming Recurring Expenses</h2>
+                    <button class="btn btn-secondary btn-small" onclick="switchTab('settings')">Manage</button>
+                </div>
+                <div id="upcomingRecurringList" class="upcoming-recurring-container"></div>
+            </div>
+
+            <!-- Recent Expenses -->
+            <div class="card">
+                <div class="card-header-with-action">
+                    <h2>Recent Expenses</h2>
+                    <button class="btn btn-primary" onclick="switchTab('expenses')">Add Expense</button>
+                </div>
+                <div id="recentExpensesList" class="expenses-list-compact"></div>
+            </div>
+        </div>
+
+        <!-- Expenses Tab -->
+        <div id="expenses-tab" class="tab-content">
+            <!-- Add Expense Form -->
+            <div class="card">
+                <h2>Add New Expense</h2>
+                <form id="expenseForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="description">Description</label>
+                            <input type="text" id="description" name="description" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="amount">Amount ($)</label>
+                            <input type="number" id="amount" name="amount" step="0.01" required>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="category">Category</label>
+                            <select id="category" name="category" required>
+                                <option value="">Select Category</option>
+                                <option value="Food">Food</option>
+                                <option value="Transportation">Transportation</option>
+                                <option value="Entertainment">Entertainment</option>
+                                <option value="Utilities">Utilities</option>
+                                <option value="Healthcare">Healthcare</option>
+                                <option value="Shopping">Shopping</option>
+                                <option value="Education">Education</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="date">Date</label>
+                            <input type="date" id="date" name="date" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Add Expense</button>
+                    <button type="button" class="btn btn-secondary" id="cancelEdit" style="display:none;">Cancel Edit</button>
+                </form>
+            </div>
+
+            <!-- Search and Filters -->
+            <div class="card">
+                <h2>Search & Filter Expenses</h2>
+
+                <!-- Search Bar -->
+                <div class="search-container">
+                    <input type="text" id="searchInput" class="search-input" placeholder="Search by description, category, or amount...">
+                    <button class="btn btn-secondary" id="searchBtn">🔍 Search</button>
+                </div>
+
+                <!-- Quick Date Filters -->
+                <div class="quick-filters">
+                    <label class="quick-filters-label">Quick Filters:</label>
+                    <div class="quick-filter-buttons">
+                        <button class="btn-quick-filter" data-filter="today">Today</button>
+                        <button class="btn-quick-filter" data-filter="week">This Week</button>
+                        <button class="btn-quick-filter" data-filter="month">This Month</button>
+                        <button class="btn-quick-filter" data-filter="last30">Last 30 Days</button>
+                        <button class="btn-quick-filter" data-filter="year">This Year</button>
+                        <button class="btn-quick-filter" data-filter="all">All Time</button>
+                    </div>
+                </div>
+
+                <!-- Custom Date Range -->
+                <div class="custom-date-filter">
+                    <label class="quick-filters-label">Custom Date Range:</label>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="startDate">Start Date</label>
+                            <input type="date" id="startDate">
+                        </div>
+                        <div class="form-group">
+                            <label for="endDate">End Date</label>
+                            <input type="date" id="endDate">
+                        </div>
+                        <div class="form-group">
+                            <button class="btn btn-secondary" id="filterBtn">Apply</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Active Filters Display -->
+                <div id="activeFilters" class="active-filters"></div>
+
+                <!-- Clear All Button -->
+                <div class="clear-all-container">
+                    <button class="btn btn-secondary" id="clearAllFiltersBtn">Clear All Filters</button>
+                </div>
+            </div>
+
+            <!-- Category Breakdown -->
+            <div class="card">
+                <h2>Expenses by Category</h2>
+                <div id="categoryBreakdown" class="category-list"></div>
+            </div>
+
+            <!-- All Expenses List -->
+            <div class="card">
+                <h2>All Expenses</h2>
+                <div id="expensesList" class="expenses-list"></div>
+            </div>
+        </div>
+
+        <!-- Settings Tab -->
+        <div id="settings-tab" class="tab-content">
+            <!-- Budget Management -->
+            <div class="card">
+                <h2>Budget Management</h2>
+                <div class="budget-header">
+                    <p>Set and track monthly budgets by category</p>
+                    <div class="budget-month-selector">
+                        <label for="budgetMonth">Month:</label>
+                        <select id="budgetMonth">
+                            <option value="1">January</option>
+                            <option value="2">February</option>
+                            <option value="3">March</option>
+                            <option value="4">April</option>
+                            <option value="5">May</option>
+                            <option value="6">June</option>
+                            <option value="7">July</option>
+                            <option value="8">August</option>
+                            <option value="9">September</option>
+                            <option value="10">October</option>
+                            <option value="11">November</option>
+                            <option value="12">December</option>
+                        </select>
+                        <label for="budgetYear">Year:</label>
+                        <select id="budgetYear"></select>
+                    </div>
+                </div>
+
+                <!-- Budget Form -->
+                <div class="budget-form-container">
+                    <h3>Set Budget</h3>
+                    <form id="budgetForm">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="budgetCategory">Category</label>
+                                <select id="budgetCategory" name="budgetCategory" required>
+                                    <option value="">Select Category</option>
+                                    <option value="Food">Food</option>
+                                    <option value="Transportation">Transportation</option>
+                                    <option value="Entertainment">Entertainment</option>
+                                    <option value="Utilities">Utilities</option>
+                                    <option value="Healthcare">Healthcare</option>
+                                    <option value="Shopping">Shopping</option>
+                                    <option value="Education">Education</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="budgetAmount">Budget Amount ($)</label>
+                                <input type="number" id="budgetAmount" name="budgetAmount" step="0.01" min="0" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Set Budget</button>
+                    </form>
+                </div>
+
+                <!-- Budget Status Display -->
+                <div id="budgetStatus" class="budget-status-container"></div>
+            </div>
+
+            <!-- Recurring Expenses Management -->
+            <div class="card">
+                <h2>Recurring Expenses</h2>
+                <div class="recurring-header">
+                    <p>Set up automatic expense templates that generate on a schedule</p>
+                    <button class="btn btn-secondary btn-small" id="processRecurringBtn">Process Due Expenses</button>
+                </div>
+
+                <!-- Recurring Expense Form -->
+                <div class="recurring-form-container">
+                    <h3>Add Recurring Expense</h3>
+                    <form id="recurringForm">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="recurringDescription">Description</label>
+                                <input type="text" id="recurringDescription" name="recurringDescription" placeholder="e.g., Netflix Subscription" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="recurringAmount">Amount ($)</label>
+                                <input type="number" id="recurringAmount" name="recurringAmount" step="0.01" required>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="recurringCategory">Category</label>
+                                <select id="recurringCategory" name="recurringCategory" required>
+                                    <option value="">Select Category</option>
+                                    <option value="Food">Food</option>
+                                    <option value="Transportation">Transportation</option>
+                                    <option value="Entertainment">Entertainment</option>
+                                    <option value="Utilities">Utilities</option>
+                                    <option value="Healthcare">Healthcare</option>
+                                    <option value="Shopping">Shopping</option>
+                                    <option value="Education">Education</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="recurringFrequency">Frequency</label>
+                                <select id="recurringFrequency" name="recurringFrequency" required>
+                                    <option value="">Select Frequency</option>
+                                    <option value="daily">Daily</option>
+                                    <option value="weekly">Weekly</option>
+                                    <option value="monthly">Monthly</option>
+                                    <option value="yearly">Yearly</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="recurringStartDate">Start Date</label>
+                                <input type="date" id="recurringStartDate" name="recurringStartDate" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="recurringEndDate">End Date (Optional)</label>
+                                <input type="date" id="recurringEndDate" name="recurringEndDate">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Add Recurring Expense</button>
+                    </form>
+                </div>
+
+                <!-- Recurring Expenses List -->
+                <div id="recurringExpensesList" class="recurring-list"></div>
+            </div>
+
+            <!-- Data Export & Import -->
+            <div class="card">
+                <h2>Data Export & Import</h2>
+                <div class="export-import-container">
+                    <div class="export-section">
+                        <h3>Export Data</h3>
+                        <p>Download all your expenses as a CSV file for backup or analysis</p>
+                        <button class="btn btn-primary" id="exportBtn">
+                            <span>&#8595;</span> Export to CSV
+                        </button>
+                    </div>
+                    <div class="import-section">
+                        <h3>Import Data</h3>
+                        <p>Upload a CSV file to import expenses</p>
+                        <form id="importForm" enctype="multipart/form-data">
+                            <input type="file" id="csvFile" accept=".csv" style="display: none;">
+                            <button type="button" class="btn btn-secondary" id="selectFileBtn">
+                                <span>&#8593;</span> Select CSV File
+                            </button>
+                            <span id="fileName" class="file-name"></span>
+                            <button type="submit" class="btn btn-primary" id="importBtn" style="display: none;">
+                                Import Data
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

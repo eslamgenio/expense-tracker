@@ -2,7 +2,7 @@ from flask import Flask, render_template, request, jsonify, send_file, Response
 from models import db, Expense, Budget, RecurringExpense, User
 from datetime import datetime, timedelta
 from sqlalchemy import extract, func, and_
-from flask_login import LoginManager
+from flask_login import LoginManager, login_required
 import csv
 import io
 from dateutil.relativedelta import relativedelta
@@ -45,12 +45,22 @@ register_commands(app)
 with app.app_context():
     db.create_all()
 
+@app.route('/login')
+def login_page():
+    """Render the login page"""
+    return render_template('login.html')
+
+
 @app.route('/')
 def index():
-    """Render the main page"""
+    """Render the main page - requires authentication"""
+    from flask_login import current_user
+    if not current_user.is_authenticated:
+        return render_template('login.html')
     return render_template('index.html')
 
 @app.route('/api/expenses', methods=['GET'])
+@login_required
 def get_expenses():
     """Get all expenses or filter by date range"""
     start_date = request.args.get('start_date')
@@ -70,6 +80,7 @@ def get_expenses():
     return jsonify([expense.to_dict() for expense in expenses])
 
 @app.route('/api/expenses', methods=['POST'])
+@login_required
 def add_expense():
     """Add a new expense"""
     data = request.get_json()
@@ -89,6 +100,7 @@ def add_expense():
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/expenses/<int:expense_id>', methods=['PUT'])
+@login_required
 def update_expense(expense_id):
     """Update an existing expense"""
     expense = Expense.query.get_or_404(expense_id)
@@ -108,6 +120,7 @@ def update_expense(expense_id):
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/expenses/<int:expense_id>', methods=['DELETE'])
+@login_required
 def delete_expense(expense_id):
     """Delete an expense"""
     expense = Expense.query.get_or_404(expense_id)
@@ -121,6 +134,7 @@ def delete_expense(expense_id):
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/stats', methods=['GET'])
+@login_required
 def get_stats():
     """Get statistics about expenses"""
     # Total expenses
@@ -156,6 +170,7 @@ def get_stats():
     })
 
 @app.route('/api/export/csv', methods=['GET'])
+@login_required
 def export_csv():
     """Export all expenses to CSV file"""
     try:
@@ -193,6 +208,7 @@ def export_csv():
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/import/csv', methods=['POST'])
+@login_required
 def import_csv():
     """Import expenses from CSV file"""
     try:
@@ -257,6 +273,7 @@ def import_csv():
 # Budget API Endpoints
 
 @app.route('/api/budgets', methods=['GET'])
+@login_required
 def get_budgets():
     """Get all budgets or filter by month/year"""
     month = request.args.get('month', type=int)
@@ -273,6 +290,7 @@ def get_budgets():
     return jsonify([budget.to_dict() for budget in budgets])
 
 @app.route('/api/budgets', methods=['POST'])
+@login_required
 def add_budget():
     """Add a new budget or update existing one for category/month/year"""
     data = request.get_json()
@@ -313,6 +331,7 @@ def add_budget():
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/budgets/<int:budget_id>', methods=['PUT'])
+@login_required
 def update_budget(budget_id):
     """Update an existing budget"""
     budget = Budget.query.get_or_404(budget_id)
@@ -328,6 +347,7 @@ def update_budget(budget_id):
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/budgets/<int:budget_id>', methods=['DELETE'])
+@login_required
 def delete_budget(budget_id):
     """Delete a budget"""
     budget = Budget.query.get_or_404(budget_id)
@@ -341,6 +361,7 @@ def delete_budget(budget_id):
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/budget-status', methods=['GET'])
+@login_required
 def get_budget_status():
     """Get budget status with spending for current month"""
     month = request.args.get('month', datetime.now().month, type=int)
@@ -414,12 +435,14 @@ def calculate_next_due_date(current_date, frequency):
     return current_date
 
 @app.route('/api/recurring-expenses', methods=['GET'])
+@login_required
 def get_recurring_expenses():
     """Get all recurring expenses"""
     recurring = RecurringExpense.query.all()
     return jsonify([r.to_dict() for r in recurring])
 
 @app.route('/api/recurring-expenses', methods=['POST'])
+@login_required
 def add_recurring_expense():
     """Add a new recurring expense"""
     data = request.get_json()
@@ -446,6 +469,7 @@ def add_recurring_expense():
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/recurring-expenses/<int:recurring_id>', methods=['PUT'])
+@login_required
 def update_recurring_expense(recurring_id):
     """Update an existing recurring expense"""
     recurring = RecurringExpense.query.get_or_404(recurring_id)
@@ -472,6 +496,7 @@ def update_recurring_expense(recurring_id):
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/recurring-expenses/<int:recurring_id>', methods=['DELETE'])
+@login_required
 def delete_recurring_expense(recurring_id):
     """Delete a recurring expense"""
     recurring = RecurringExpense.query.get_or_404(recurring_id)
@@ -485,6 +510,7 @@ def delete_recurring_expense(recurring_id):
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/recurring-expenses/<int:recurring_id>/generate', methods=['POST'])
+@login_required
 def generate_expense_from_recurring(recurring_id):
     """Generate an expense from a recurring expense template"""
     recurring = RecurringExpense.query.get_or_404(recurring_id)
@@ -517,6 +543,7 @@ def generate_expense_from_recurring(recurring_id):
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/recurring-expenses/process', methods=['POST'])
+@login_required
 def process_recurring_expenses():
     """Process all due recurring expenses"""
     try:
@@ -558,6 +585,7 @@ def process_recurring_expenses():
         return jsonify({'error': str(e)}), 400
 
 @app.route('/api/recurring-expenses/upcoming', methods=['GET'])
+@login_required
 def get_upcoming_recurring():
     """Get upcoming recurring expenses for the next 30 days"""
     try:
