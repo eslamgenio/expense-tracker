@@ -8,13 +8,14 @@ async function checkAuth() {
     try {
         const response = await fetch('/api/auth/me');
         if (!response.ok) {
-            window.location.href = '/login.html';
+            window.location.href = '/login';
             return null;
         }
-        return await response.json();
+        const data = await response.json();
+        return data.user; // Extract user object from response
     } catch (error) {
         console.error('Auth check failed:', error);
-        window.location.href = '/login.html';
+        window.location.href = '/login';
         return null;
     }
 }
@@ -160,10 +161,10 @@ async function exportData() {
 async function logout() {
     try {
         await fetch('/api/auth/logout', { method: 'POST' });
-        window.location.href = '/login.html';
+        window.location.href = '/login';
     } catch (error) {
         console.error('Logout failed:', error);
-        window.location.href = '/login.html';
+        window.location.href = '/login';
     }
 }
 

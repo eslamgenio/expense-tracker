@@ -22,6 +22,16 @@
             </div>
         </header>
 
+        <!-- Breadcrumb Navigation -->
+        <div class="breadcrumb-container">
+            <div class="breadcrumb">
+                <span class="breadcrumb-item active" id="currentTabBreadcrumb">Dashboard</span>
+            </div>
+            <div class="breadcrumb-context" id="breadcrumbContext">
+                Overview of your expenses and budgets
+            </div>
+        </div>
+
         <!-- Tab Navigation -->
         <nav class="tab-navigation">
             <button class="tab-btn active" data-tab="dashboard">
@@ -30,7 +40,15 @@
             </button>
             <button class="tab-btn" data-tab="expenses">
                 <span class="tab-icon">💰</span>
-                Expenses
+                Transactions
+            </button>
+            <button class="tab-btn" data-tab="budgets">
+                <span class="tab-icon">💵</span>
+                Budgets
+            </button>
+            <button class="tab-btn" data-tab="analytics">
+                <span class="tab-icon">📈</span>
+                Analytics
             </button>
             <button class="tab-btn" data-tab="settings">
                 <span class="tab-icon">⚙️</span>
@@ -44,7 +62,7 @@
 
         <!-- Dashboard Tab -->
         <div id="dashboard-tab" class="tab-content active">
-            <!-- Statistics Dashboard -->
+            <!-- Statistics Dashboard (Always Visible) -->
             <div class="stats-container">
                 <div class="stat-card">
                     <h3>Total Expenses</h3>
@@ -60,158 +78,226 @@
                 </div>
             </div>
 
-            <!-- Charts Section -->
-            <div class="charts-grid">
-                <div class="card chart-card">
-                    <h2>Spending Trends</h2>
-                    <canvas id="spendingTrendsChart"></canvas>
+            <!-- Charts Section (Collapsible) -->
+            <div class="collapsible-section expanded">
+                <div class="collapsible-header">
+                    <div class="collapsible-title">
+                        <span class="collapsible-icon">📊</span>
+                        <h2>Spending Insights</h2>
+                    </div>
+                    <button class="collapsible-toggle">
+                        <span class="toggle-icon">−</span>
+                    </button>
                 </div>
-                <div class="card chart-card">
-                    <h2>Category Breakdown</h2>
-                    <canvas id="categoryPieChart"></canvas>
+                <div class="collapsible-content">
+                    <div class="collapsible-inner">
+                        <div class="charts-grid">
+                            <div class="card chart-card">
+                                <h2>Spending Trends</h2>
+                                <canvas id="spendingTrendsChart"></canvas>
+                            </div>
+                            <div class="card chart-card">
+                                <h2>Category Breakdown</h2>
+                                <canvas id="categoryPieChart"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Budget vs Actual Chart -->
+                        <div class="card chart-card-wide">
+                            <h2>Budget vs Actual Spending</h2>
+                            <canvas id="budgetComparisonChart"></canvas>
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <!-- Budget vs Actual Chart -->
-            <div class="card chart-card-wide">
-                <h2>Budget vs Actual Spending</h2>
-                <canvas id="budgetComparisonChart"></canvas>
+            <!-- Budget Overview (Collapsible) -->
+            <div class="collapsible-section expanded">
+                <div class="collapsible-header">
+                    <div class="collapsible-title">
+                        <span class="collapsible-icon">💵</span>
+                        <h2>Budget Overview</h2>
+                    </div>
+                    <button class="collapsible-toggle">
+                        <span class="toggle-icon">−</span>
+                    </button>
+                </div>
+                <div class="collapsible-content">
+                    <div class="collapsible-inner">
+                        <div class="card">
+                            <div class="card-header-with-action">
+                                <h2>Current Month Budgets</h2>
+                                <button class="btn btn-secondary btn-small" onclick="switchTab('budgets')">Manage Budgets</button>
+                            </div>
+                            <div id="dashboardBudgetStatus" class="budget-status-container"></div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <!-- Budget Overview -->
-            <div class="card">
-                <div class="card-header-with-action">
-                    <h2>Budget Overview</h2>
-                    <button class="btn btn-secondary btn-small" onclick="switchTab('settings')">Manage Budgets</button>
+            <!-- Upcoming Recurring Expenses (Collapsible) -->
+            <div class="collapsible-section expanded">
+                <div class="collapsible-header">
+                    <div class="collapsible-title">
+                        <span class="collapsible-icon">🔄</span>
+                        <h2>Upcoming Recurring</h2>
+                    </div>
+                    <button class="collapsible-toggle">
+                        <span class="toggle-icon">−</span>
+                    </button>
                 </div>
-                <div id="dashboardBudgetStatus" class="budget-status-container"></div>
+                <div class="collapsible-content">
+                    <div class="collapsible-inner">
+                        <div class="card">
+                            <div class="card-header-with-action">
+                                <h2>Upcoming Recurring Expenses</h2>
+                                <button class="btn btn-secondary btn-small" onclick="switchTab('settings')">Manage</button>
+                            </div>
+                            <div id="upcomingRecurringList" class="upcoming-recurring-container"></div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <!-- Upcoming Recurring Expenses -->
-            <div class="card">
-                <div class="card-header-with-action">
-                    <h2>Upcoming Recurring Expenses</h2>
-                    <button class="btn btn-secondary btn-small" onclick="switchTab('settings')">Manage</button>
+            <!-- Recent Expenses (Collapsible) -->
+            <div class="collapsible-section expanded">
+                <div class="collapsible-header">
+                    <div class="collapsible-title">
+                        <span class="collapsible-icon">📝</span>
+                        <h2>Recent Activity</h2>
+                    </div>
+                    <button class="collapsible-toggle">
+                        <span class="toggle-icon">−</span>
+                    </button>
                 </div>
-                <div id="upcomingRecurringList" class="upcoming-recurring-container"></div>
-            </div>
-
-            <!-- Recent Expenses -->
-            <div class="card">
-                <div class="card-header-with-action">
-                    <h2>Recent Expenses</h2>
-                    <button class="btn btn-primary" onclick="switchTab('expenses')">Add Expense</button>
+                <div class="collapsible-content">
+                    <div class="collapsible-inner">
+                        <div class="card">
+                            <div class="card-header-with-action">
+                                <h2>Recent Expenses</h2>
+                                <button class="btn btn-primary" onclick="switchTab('expenses')">Add Expense</button>
+                            </div>
+                            <div id="recentExpensesList" class="expenses-list-compact"></div>
+                        </div>
+                    </div>
                 </div>
-                <div id="recentExpensesList" class="expenses-list-compact"></div>
             </div>
         </div>
 
-        <!-- Expenses Tab -->
+        <!-- Expenses Tab (Transactions) -->
         <div id="expenses-tab" class="tab-content">
-            <!-- Add Expense Form -->
-            <div class="card">
-                <h2>Add New Expense</h2>
-                <form id="expenseForm">
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="description">Description</label>
-                            <input type="text" id="description" name="description" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="amount">Amount ($)</label>
-                            <input type="number" id="amount" name="amount" step="0.01" required>
-                        </div>
+            <div class="two-column-layout">
+                <!-- Left Column: Form and Category -->
+                <div class="left-column">
+                    <!-- Add Expense Form -->
+                    <div class="card">
+                        <h2>Add New Expense</h2>
+                        <form id="expenseForm">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="description">Description</label>
+                                    <input type="text" id="description" name="description" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="amount">Amount ($)</label>
+                                    <input type="number" id="amount" name="amount" step="0.01" required>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="category">Category</label>
+                                    <select id="category" name="category" required>
+                                        <option value="">Select Category</option>
+                                        <option value="Food">Food</option>
+                                        <option value="Transportation">Transportation</option>
+                                        <option value="Entertainment">Entertainment</option>
+                                        <option value="Utilities">Utilities</option>
+                                        <option value="Healthcare">Healthcare</option>
+                                        <option value="Shopping">Shopping</option>
+                                        <option value="Education">Education</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="date">Date</label>
+                                    <input type="date" id="date" name="date" required>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Add Expense</button>
+                            <button type="button" class="btn btn-secondary" id="cancelEdit" style="display:none;">Cancel Edit</button>
+                        </form>
                     </div>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="category">Category</label>
-                            <select id="category" name="category" required>
-                                <option value="">Select Category</option>
-                                <option value="Food">Food</option>
-                                <option value="Transportation">Transportation</option>
-                                <option value="Entertainment">Entertainment</option>
-                                <option value="Utilities">Utilities</option>
-                                <option value="Healthcare">Healthcare</option>
-                                <option value="Shopping">Shopping</option>
-                                <option value="Education">Education</option>
-                                <option value="Other">Other</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label for="date">Date</label>
-                            <input type="date" id="date" name="date" required>
-                        </div>
-                    </div>
-                    <button type="submit" class="btn btn-primary">Add Expense</button>
-                    <button type="button" class="btn btn-secondary" id="cancelEdit" style="display:none;">Cancel Edit</button>
-                </form>
-            </div>
 
-            <!-- Search and Filters -->
-            <div class="card">
-                <h2>Search & Filter Expenses</h2>
-
-                <!-- Search Bar -->
-                <div class="search-container">
-                    <input type="text" id="searchInput" class="search-input" placeholder="Search by description, category, or amount...">
-                    <button class="btn btn-secondary" id="searchBtn">🔍 Search</button>
-                </div>
-
-                <!-- Quick Date Filters -->
-                <div class="quick-filters">
-                    <label class="quick-filters-label">Quick Filters:</label>
-                    <div class="quick-filter-buttons">
-                        <button class="btn-quick-filter" data-filter="today">Today</button>
-                        <button class="btn-quick-filter" data-filter="week">This Week</button>
-                        <button class="btn-quick-filter" data-filter="month">This Month</button>
-                        <button class="btn-quick-filter" data-filter="last30">Last 30 Days</button>
-                        <button class="btn-quick-filter" data-filter="year">This Year</button>
-                        <button class="btn-quick-filter" data-filter="all">All Time</button>
+                    <!-- Category Breakdown -->
+                    <div class="card">
+                        <h2>Expenses by Category</h2>
+                        <div id="categoryBreakdown" class="category-list"></div>
                     </div>
                 </div>
 
-                <!-- Custom Date Range -->
-                <div class="custom-date-filter">
-                    <label class="quick-filters-label">Custom Date Range:</label>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="startDate">Start Date</label>
-                            <input type="date" id="startDate">
+                <!-- Right Column: Search, Filters, and List -->
+                <div class="right-column">
+                    <!-- Search and Filters -->
+                    <div class="card">
+                        <h2>Search & Filter</h2>
+
+                        <!-- Search Bar -->
+                        <div class="search-container">
+                            <input type="text" id="searchInput" class="search-input" placeholder="Search by description, category, or amount...">
+                            <button class="btn btn-secondary" id="searchBtn">🔍 Search</button>
                         </div>
-                        <div class="form-group">
-                            <label for="endDate">End Date</label>
-                            <input type="date" id="endDate">
+
+                        <!-- Quick Date Filters -->
+                        <div class="quick-filters">
+                            <label class="quick-filters-label">Quick Filters:</label>
+                            <div class="quick-filter-buttons">
+                                <button class="btn-quick-filter" data-filter="today">Today</button>
+                                <button class="btn-quick-filter" data-filter="week">This Week</button>
+                                <button class="btn-quick-filter" data-filter="month">This Month</button>
+                                <button class="btn-quick-filter" data-filter="last30">Last 30 Days</button>
+                                <button class="btn-quick-filter" data-filter="year">This Year</button>
+                                <button class="btn-quick-filter" data-filter="all">All Time</button>
+                            </div>
                         </div>
-                        <div class="form-group">
-                            <button class="btn btn-secondary" id="filterBtn">Apply</button>
+
+                        <!-- Custom Date Range -->
+                        <div class="custom-date-filter">
+                            <label class="quick-filters-label">Custom Date Range:</label>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="startDate">Start Date</label>
+                                    <input type="date" id="startDate">
+                                </div>
+                                <div class="form-group">
+                                    <label for="endDate">End Date</label>
+                                    <input type="date" id="endDate">
+                                </div>
+                                <div class="form-group">
+                                    <button class="btn btn-secondary" id="filterBtn">Apply</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Active Filters Display -->
+                        <div id="activeFilters" class="active-filters"></div>
+
+                        <!-- Clear All Button -->
+                        <div class="clear-all-container">
+                            <button class="btn btn-secondary" id="clearAllFiltersBtn">Clear All Filters</button>
                         </div>
                     </div>
+
+                    <!-- All Expenses List -->
+                    <div class="card">
+                        <h2>All Transactions</h2>
+                        <div id="expensesList" class="expenses-list"></div>
+                    </div>
                 </div>
-
-                <!-- Active Filters Display -->
-                <div id="activeFilters" class="active-filters"></div>
-
-                <!-- Clear All Button -->
-                <div class="clear-all-container">
-                    <button class="btn btn-secondary" id="clearAllFiltersBtn">Clear All Filters</button>
-                </div>
-            </div>
-
-            <!-- Category Breakdown -->
-            <div class="card">
-                <h2>Expenses by Category</h2>
-                <div id="categoryBreakdown" class="category-list"></div>
-            </div>
-
-            <!-- All Expenses List -->
-            <div class="card">
-                <h2>All Expenses</h2>
-                <div id="expensesList" class="expenses-list"></div>
             </div>
         </div>
 
-        <!-- Settings Tab -->
-        <div id="settings-tab" class="tab-content">
+        <!-- Budgets Tab -->
+        <div id="budgets-tab" class="tab-content">
             <!-- Budget Management -->
             <div class="card">
                 <h2>Budget Management</h2>
@@ -269,7 +355,10 @@
                 <!-- Budget Status Display -->
                 <div id="budgetStatus" class="budget-status-container"></div>
             </div>
+        </div>
 
+        <!-- Settings Tab -->
+        <div id="settings-tab" class="tab-content">
             <!-- Recurring Expenses Management -->
             <div class="card">
                 <h2>Recurring Expenses</h2>
@@ -360,6 +449,244 @@
                                 Import Data
                             </button>
                         </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analytics Tab -->
+        <div id="analytics-tab" class="tab-content">
+            <!-- Period Comparison (Collapsible) -->
+            <div class="collapsible-section expanded">
+                <div class="collapsible-header">
+                    <div class="collapsible-title">
+                        <span class="collapsible-icon">📊</span>
+                        <h2>Period Comparison</h2>
+                    </div>
+                    <button class="collapsible-toggle">
+                        <span class="toggle-icon">−</span>
+                    </button>
+                </div>
+                <div class="collapsible-content">
+                    <div class="collapsible-inner">
+                        <div class="card">
+                            <p>Compare spending between two time periods</p>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Period 1 Start</label>
+                                    <input type="date" id="period1Start">
+                                </div>
+                                <div class="form-group">
+                                    <label>Period 1 End</label>
+                                    <input type="date" id="period1End">
+                                </div>
+                                <div class="form-group">
+                                    <label>Period 2 Start</label>
+                                    <input type="date" id="period2Start">
+                                </div>
+                                <div class="form-group">
+                                    <label>Period 2 End</label>
+                                    <input type="date" id="period2End">
+                                </div>
+                            </div>
+                            <button class="btn btn-primary" id="comparePeriodsBtn">Compare Periods</button>
+                            <div id="comparisonResults" style="margin-top: 20px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Spending Trends (Collapsible) -->
+            <div class="collapsible-section expanded">
+                <div class="collapsible-header">
+                    <div class="collapsible-title">
+                        <span class="collapsible-icon">📈</span>
+                        <h2>Spending Trends & Predictions</h2>
+                    </div>
+                    <button class="collapsible-toggle">
+                        <span class="toggle-icon">−</span>
+                    </button>
+                </div>
+                <div class="collapsible-content">
+                    <div class="collapsible-inner">
+                        <div class="card">
+                            <div class="form-row" style="align-items: center;">
+                                <div class="form-group">
+                                    <label for="trendsMonths">Number of Months</label>
+                                    <select id="trendsMonths">
+                                        <option value="3">3 Months</option>
+                                        <option value="6" selected>6 Months</option>
+                                        <option value="12">12 Months</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <button class="btn btn-secondary" id="loadTrendsBtn">Load Trends</button>
+                                </div>
+                            </div>
+                            <canvas id="trendsChart" style="margin-top: 20px;"></canvas>
+                            <div id="trendsSummary" style="margin-top: 15px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Top Expenses (Collapsible) -->
+            <div class="collapsible-section expanded">
+                <div class="collapsible-header">
+                    <div class="collapsible-title">
+                        <span class="collapsible-icon">🔝</span>
+                        <h2>Top Expenses Analysis</h2>
+                    </div>
+                    <button class="collapsible-toggle">
+                        <span class="toggle-icon">−</span>
+                    </button>
+                </div>
+                <div class="collapsible-content">
+                    <div class="collapsible-inner">
+                        <div class="card">
+                            <div class="form-row" style="align-items: center;">
+                                <div class="form-group">
+                                    <label for="topExpensesDays">Time Period</label>
+                                    <select id="topExpensesDays">
+                                        <option value="7">Last 7 Days</option>
+                                        <option value="30" selected>Last 30 Days</option>
+                                        <option value="90">Last 90 Days</option>
+                                        <option value="365">Last Year</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="topExpensesLimit">Number of Items</label>
+                                    <select id="topExpensesLimit">
+                                        <option value="5">Top 5</option>
+                                        <option value="10" selected>Top 10</option>
+                                        <option value="20">Top 20</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <button class="btn btn-secondary" id="loadTopExpensesBtn">Load Top Expenses</button>
+                                </div>
+                            </div>
+                            <div id="topExpensesResults" style="margin-top: 20px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Spending Heatmap (Collapsible) -->
+            <div class="collapsible-section expanded">
+                <div class="collapsible-header">
+                    <div class="collapsible-title">
+                        <span class="collapsible-icon">🗓️</span>
+                        <h2>Spending Heatmap</h2>
+                    </div>
+                    <button class="collapsible-toggle">
+                        <span class="toggle-icon">−</span>
+                    </button>
+                </div>
+                <div class="collapsible-content">
+                    <div class="collapsible-inner">
+                        <div class="card">
+                            <div class="form-row" style="align-items: center;">
+                                <div class="form-group">
+                                    <label for="heatmapYear">Year</label>
+                                    <select id="heatmapYear"></select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="heatmapMonth">Month (Optional)</label>
+                                    <select id="heatmapMonth">
+                                        <option value="">All Year</option>
+                                        <option value="1">January</option>
+                                        <option value="2">February</option>
+                                        <option value="3">March</option>
+                                        <option value="4">April</option>
+                                        <option value="5">May</option>
+                                        <option value="6">June</option>
+                                        <option value="7">July</option>
+                                        <option value="8">August</option>
+                                        <option value="9">September</option>
+                                        <option value="10">October</option>
+                                        <option value="11">November</option>
+                                        <option value="12">December</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <button class="btn btn-secondary" id="loadHeatmapBtn">Load Heatmap</button>
+                                </div>
+                            </div>
+                            <div id="heatmapContainer" style="margin-top: 20px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Budget Performance History (Collapsible) -->
+            <div class="collapsible-section expanded">
+                <div class="collapsible-header">
+                    <div class="collapsible-title">
+                        <span class="collapsible-icon">💹</span>
+                        <h2>Budget Performance History</h2>
+                    </div>
+                    <button class="collapsible-toggle">
+                        <span class="toggle-icon">−</span>
+                    </button>
+                </div>
+                <div class="collapsible-content">
+                    <div class="collapsible-inner">
+                        <div class="card">
+                            <div class="form-row" style="align-items: center;">
+                                <div class="form-group">
+                                    <label for="performanceMonths">Number of Months</label>
+                                    <select id="performanceMonths">
+                                        <option value="3">3 Months</option>
+                                        <option value="6" selected>6 Months</option>
+                                        <option value="12">12 Months</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <button class="btn btn-secondary" id="loadPerformanceBtn">Load Performance</button>
+                                </div>
+                            </div>
+                            <div id="performanceResults" style="margin-top: 20px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PDF Report Generator (Collapsible) -->
+            <div class="collapsible-section expanded">
+                <div class="collapsible-header">
+                    <div class="collapsible-title">
+                        <span class="collapsible-icon">📄</span>
+                        <h2>Generate PDF Report</h2>
+                    </div>
+                    <button class="collapsible-toggle">
+                        <span class="toggle-icon">−</span>
+                    </button>
+                </div>
+                <div class="collapsible-content">
+                    <div class="collapsible-inner">
+                        <div class="card">
+                            <p>Create a comprehensive expense report with charts and statistics</p>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="pdfStartDate">Start Date</label>
+                                    <input type="date" id="pdfStartDate">
+                                </div>
+                                <div class="form-group">
+                                    <label for="pdfEndDate">End Date</label>
+                                    <input type="date" id="pdfEndDate">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>
+                                    <input type="checkbox" id="pdfIncludeCharts" checked>
+                                    Include Charts in Report
+                                </label>
+                            </div>
+                            <button class="btn btn-primary" id="generatePdfBtn">
+                                <span>&#8595;</span> Generate PDF Report
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -459,9 +786,35 @@
                 </form>
             </div>
         </div>
+
+        <!-- Floating Action Button (FAB) -->
+        <div class="fab-container">
+            <button class="fab-button" id="fabButton">
+                <span class="fab-icon">+</span>
+            </button>
+            <div class="fab-menu" id="fabMenu">
+                <button class="fab-menu-item" data-action="add-expense">
+                    <span class="fab-menu-icon">💰</span>
+                    <span class="fab-menu-label">Add Expense</span>
+                </button>
+                <button class="fab-menu-item" data-action="view-budget">
+                    <span class="fab-menu-icon">💵</span>
+                    <span class="fab-menu-label">View Budgets</span>
+                </button>
+                <button class="fab-menu-item" data-action="process-recurring">
+                    <span class="fab-menu-icon">🔄</span>
+                    <span class="fab-menu-label">Process Recurring</span>
+                </button>
+                <button class="fab-menu-item" data-action="export-data">
+                    <span class="fab-menu-icon">📥</span>
+                    <span class="fab-menu-label">Export Data</span>
+                </button>
+            </div>
+        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/analytics.js') }}"></script>
 </body>
 </html>

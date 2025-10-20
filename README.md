@@ -83,7 +83,7 @@ python app.py
 
 In a new terminal (while the server is running):
 ```bash
-flask create-admin
+python -m flask create-admin
 ```
 
 Follow the prompts to enter:
@@ -124,7 +124,7 @@ All Flask CLI commands should be run from the project directory.
 
 #### 1. Create Admin User
 ```bash
-flask create-admin
+python -m flask create-admin
 ```
 **Purpose:** Create the first admin user for the application.
 
@@ -135,7 +135,7 @@ flask create-admin
 
 **Example:**
 ```bash
-$ flask create-admin
+$ python -m flask create-admin
 Email: admin@example.com
 Password: ******
 Repeat for confirmation: ******
@@ -150,7 +150,7 @@ Display name: System Administrator
 
 #### 2. Reset User Password
 ```bash
-flask reset-password
+python -m flask reset-password
 ```
 **Purpose:** Reset any user's password (admin or regular user).
 
@@ -160,7 +160,7 @@ flask reset-password
 
 **Example:**
 ```bash
-$ flask reset-password
+$ python -m flask reset-password
 Email: user@example.com
 Password: ******
 Repeat for confirmation: ******
@@ -178,7 +178,7 @@ Repeat for confirmation: ******
 
 #### 3. List All Users
 ```bash
-flask list-users
+python -m flask list-users
 ```
 **Purpose:** Display all users in the system with their details.
 
@@ -203,7 +203,7 @@ Total users: 3
 
 #### 4. Activate User Account
 ```bash
-flask activate-user
+python -m flask activate-user
 ```
 **Purpose:** Unlock and activate a user account.
 
@@ -212,7 +212,7 @@ flask activate-user
 
 **Example:**
 ```bash
-$ flask activate-user
+$ python -m flask activate-user
 Email: locked@example.com
 ✓ User activated successfully: locked@example.com
 ```
@@ -323,10 +323,10 @@ cp expenses.db expenses_backup.db
 | Command | Purpose | When to Use |
 |---------|---------|-------------|
 | `python app.py` | Start application | Run the app |
-| `flask create-admin` | Create admin user | Initial setup |
-| `flask reset-password` | Reset password | Account recovery |
-| `flask list-users` | List all users | View user list |
-| `flask activate-user` | Unlock account | Locked account |
+| `python -m flask create-admin` | Create admin user | Initial setup |
+| `python -m flask reset-password` | Reset password | Account recovery |
+| `python -m flask list-users` | List all users | View user list |
+| `python -m flask activate-user` | Unlock account | Locked account |
 | `python migrate_db.py` | Migrate database | Version upgrade |
 | `python associate_data.py` | Fix data ownership | After migration |
 | `python test_*.py` | Run tests | Verify functionality |
@@ -339,7 +339,7 @@ cp expenses.db expenses_backup.db
 python app.py
 
 # 2. In a new terminal, create admin user
-flask create-admin
+python -m flask create-admin
 
 # 3. Access at http://localhost:5000
 ```
@@ -347,34 +347,34 @@ flask create-admin
 #### Password Recovery
 ```bash
 # Reset user password
-flask reset-password
+python -m flask reset-password
 
 # Or if account is locked
-flask activate-user
+python -m flask activate-user
 ```
 
 #### User Management
 ```bash
 # View all users
-flask list-users
+python -m flask list-users
 
 # Create new admin
-flask create-admin
+python -m flask create-admin
 
 # Reset specific user's password
-flask reset-password
+python -m flask reset-password
 ```
 
 #### Debugging
 ```bash
 # Check all users and their status
-flask list-users
+python -m flask list-users
 
 # Unlock a locked account
-flask activate-user
+python -m flask activate-user
 
 # Reset password for testing
-flask reset-password
+python -m flask reset-password
 ```
 
 ## API Endpoints
@@ -687,14 +687,14 @@ DATABASE_URL=sqlite:///expenses.db  # or PostgreSQL URL
 
 As admin, reset the password using CLI:
 ```bash
-flask reset-password --email user@example.com --password newpassword
+python -m flask reset-password --email user@example.com --password newpassword
 ```
 
 ### Account locked
 
 Wait 15 minutes for automatic unlock, or use CLI:
 ```bash
-flask activate-user --email user@example.com
+python -m flask activate-user --email user@example.com
 ```
 
 ### Database errors

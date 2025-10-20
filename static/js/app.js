@@ -148,6 +148,11 @@ function switchTab(tabName) {
 async function loadRecentExpenses() {
     try {
         const response = await fetch('/api/expenses');
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
         const expenses = await response.json();
 
         // Get only the first 5 expenses
@@ -1857,3 +1862,189 @@ loadCurrentUser = async function() {
 window.editUser = editUser;
 window.deleteUser = deleteUser;
 window.resetPassword = resetPassword;
+
+// ===========================================================================
+// PHASE 1 UI IMPROVEMENTS - Collapsible Sections, FAB, and Breadcrumbs
+// ===========================================================================
+
+// Collapsible Section Functionality
+function initializeCollapsibleSections() {
+    const collapsibleHeaders = document.querySelectorAll('.collapsible-header');
+    
+    collapsibleHeaders.forEach(header => {
+        header.addEventListener('click', function() {
+            const section = this.closest('.collapsible-section');
+            const toggle = this.querySelector('.toggle-icon');
+            
+            // Toggle expanded class
+            section.classList.toggle('expanded');
+            
+            // Update toggle icon
+            if (section.classList.contains('expanded')) {
+                toggle.textContent = '−';
+            } else {
+                toggle.textContent = '+';
+            }
+        });
+    });
+}
+
+// FAB (Floating Action Button) Functionality
+function initializeFAB() {
+    const fabButton = document.getElementById('fabButton');
+    const fabMenu = document.getElementById('fabMenu');
+    
+    if (!fabButton || !fabMenu) return;
+    
+    // Toggle FAB menu
+    fabButton.addEventListener('click', function(e) {
+        e.stopPropagation();
+        fabMenu.classList.toggle('open');
+        fabButton.classList.toggle('active');
+        
+        // Rotate the icon
+        const icon = fabButton.querySelector('.fab-icon');
+        if (fabMenu.classList.contains('open')) {
+            icon.style.transform = 'rotate(45deg)';
+        } else {
+            icon.style.transform = 'rotate(0deg)';
+        }
+    });
+    
+    // Close FAB menu when clicking outside
+    document.addEventListener('click', function(e) {
+        if (!fabButton.contains(e.target) && !fabMenu.contains(e.target)) {
+            fabMenu.classList.remove('open');
+            fabButton.classList.remove('active');
+            const icon = fabButton.querySelector('.fab-icon');
+            icon.style.transform = 'rotate(0deg)';
+        }
+    });
+    
+    // Handle FAB menu item clicks
+    const fabMenuItems = document.querySelectorAll('.fab-menu-item');
+    fabMenuItems.forEach(item => {
+        item.addEventListener('click', function(e) {
+            e.stopPropagation();
+            const action = this.getAttribute('data-action');
+            handleFABAction(action);
+            
+            // Close menu
+            fabMenu.classList.remove('open');
+            fabButton.classList.remove('active');
+            const icon = fabButton.querySelector('.fab-icon');
+            icon.style.transform = 'rotate(0deg)';
+        });
+    });
+}
+
+// Handle FAB actions
+function handleFABAction(action) {
+    switch(action) {
+        case 'add-expense':
+            switchTab('expenses');
+            // Scroll to form
+            setTimeout(() => {
+                const form = document.getElementById('expenseForm');
+                if (form) {
+                    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    document.getElementById('description').focus();
+                }
+            }, 100);
+            break;
+        
+        case 'view-budget':
+            switchTab('budgets');
+            break;
+        
+        case 'process-recurring':
+            if (confirm('Process all due recurring expenses and generate actual expenses?')) {
+                processRecurringExpenses();
+            }
+            break;
+        
+        case 'export-data':
+            exportToCSV();
+            break;
+    }
+}
+
+// Breadcrumb Update Functionality
+function updateBreadcrumb(tabName) {
+    const breadcrumbItem = document.getElementById('currentTabBreadcrumb');
+    const breadcrumbContext = document.getElementById('breadcrumbContext');
+    
+    if (!breadcrumbItem || !breadcrumbContext) return;
+    
+    const breadcrumbData = {
+        'dashboard': {
+            title: 'Dashboard',
+            context: 'Overview of your expenses and budgets'
+        },
+        'expenses': {
+            title: 'Transactions',
+            context: 'Manage and track your expense transactions'
+        },
+        'budgets': {
+            title: 'Budgets',
+            context: 'Set and monitor your monthly spending budgets'
+        },
+        'analytics': {
+            title: 'Analytics',
+            context: 'Detailed insights and reports on your spending'
+        },
+        'settings': {
+            title: 'Settings',
+            context: 'Configure recurring expenses and data management'
+        },
+        'admin': {
+            title: 'Admin Panel',
+            context: 'Manage users and system settings'
+        }
+    };
+    
+    const data = breadcrumbData[tabName] || breadcrumbData['dashboard'];
+    breadcrumbItem.textContent = data.title;
+    breadcrumbContext.textContent = data.context;
+}
+
+// Enhanced Tab Switching with Breadcrumb Update
+const originalSwitchTab = window.switchTab;
+window.switchTab = function(tabName) {
+    // Call original switchTab
+    if (originalSwitchTab) {
+        originalSwitchTab(tabName);
+    } else {
+        // Fallback if original doesn't exist
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-content').forEach(content => {
+            content.classList.remove('active');
+        });
+        
+        const selectedBtn = document.querySelector(`[data-tab="${tabName}"]`);
+        const selectedContent = document.getElementById(`${tabName}-tab`);
+        
+        if (selectedBtn && selectedContent) {
+            selectedBtn.classList.add('active');
+            selectedContent.classList.add('active');
+            
+            if (tabName === 'dashboard') {
+                loadDashboardContent();
+            }
+        }
+    }
+    
+    // Update breadcrumb
+    updateBreadcrumb(tabName);
+};
+
+// Initialize Phase 1 UI improvements when DOM is loaded
+document.addEventListener('DOMContentLoaded', function() {
+    // Wait a bit for the main app initialization
+    setTimeout(() => {
+        initializeCollapsibleSections();
+        initializeFAB();
+    }, 500);
+});

@@ -113,6 +113,7 @@ class User(db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     display_name = db.Column(db.String(100))
     role = db.Column(db.String(20), default='user', index=True)  # 'admin' or 'user'
+    language = db.Column(db.String(5), default='en')  # 'en' or 'ar'
     is_active = db.Column(db.Boolean, default=True, index=True)
     failed_login_attempts = db.Column(db.Integer, default=0)
     locked_until = db.Column(db.DateTime, nullable=True)
@@ -159,6 +160,7 @@ class User(db.Model):
             'email': self.email,
             'display_name': self.display_name,
             'role': self.role,
+            'language': self.language,
             'is_active': self.is_active,
             'last_login': self.last_login.strftime('%Y-%m-%d %H:%M:%S') if self.last_login else None,
             'created_at': self.created_at.strftime('%Y-%m-%d %H:%M:%S') if self.created_at else None,
